@@ -1,7 +1,19 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ['mysql2'],
+  experimental: {
+    agentUpgrade: 'security',
+  },
+  serverExternalPackages: [
+    'mysql2',
+    '@aws-sdk/client-bedrock-runtime',
+    '@aws-sdk/client-s3',
+    '@aws-sdk/s3-request-presigner',
+    '@google/genai',
+    '@anthropic-ai/sdk',
+    'openai',
+    'nodemailer',
+  ],
   allowedDevOrigins: ['192.168.4.25'],
   async headers() {
     return [

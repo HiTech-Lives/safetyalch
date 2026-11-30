@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { isIP } from 'node:net';
+import { exec, one, nowSql } from './db';
+import { storeBufferToBackend, type StorageBackend } from './storage';
 
 // ---------- Cryptographic IDs & Tokens ----------
 
@@ -22,37 +22,117 @@ export function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-// ---------- AES-256-GCM Secret Encryption at Rest ----------
+// ---------- Versioned AES-256-GCM Secret Encryption & Key Rotation ----------
 
-function getMasterKey(): Buffer {
-  const seed = process.env.APP_ENCRYPTION_KEY || process.env.DATABASE_URL || 'sa-dev-fallback-master-secret-v003';
+export function getActiveKeyId(): string {
+  const raw = String(process.env.APP_ENCRYPTION_KEY_ID || 'k1').replace(/[^a-zA-Z0-9_-]/g, '');
+  return raw || 'k1';
+}
+
+function getActiveSeed(): string {
+  return process.env.APP_ENCRYPTION_KEY || process.env.DATABASE_URL || 'sa-dev-fallback-master-secret-v003';
+}
+
+function deriveKeyV2(seed: string, keyId: string): Buffer {
+  return scryptSync(seed, `safety-alchemist-v004-aes-gcm:${keyId}`, 32);
+}
+
+function deriveKeyV1(seed: string): Buffer {
   return scryptSync(seed, 'safety-alchemist-v003-aes-gcm', 32);
+}
+
+function parsePreviousKeyEntries(): { keyId?: string; secret: string }[] {
+  const raw = process.env.APP_ENCRYPTION_KEY_PREVIOUS;
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+    .map(item => {
+      const eq = item.indexOf('=');
+      if (eq > 0 && /^[a-zA-Z0-9_-]+$/.test(item.slice(0, eq))) {
+        return { keyId: item.slice(0, eq), secret: item.slice(eq + 1) };
+      }
+      return { secret: item };
+    });
+}
+
+export function getPayloadKeyVersion(payload: string | null | undefined): string | null {
+  if (!payload) return null;
+  if (payload.startsWith('v2:')) {
+    const parts = payload.split(':');
+    return parts.length === 5 ? `v2:${parts[1]}` : null;
+  }
+  if (payload.startsWith('v1:')) {
+    return payload.split(':').length === 4 ? 'v1' : null;
+  }
+  return null;
 }
 
 export function encryptSecret(plainText: string): string {
   if (!plainText) return '';
+  const keyId = getActiveKeyId();
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', getMasterKey(), iv);
+  const cipher = createCipheriv('aes-256-gcm', deriveKeyV2(getActiveSeed(), keyId), iv);
   const enc = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `v1:${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
+  return `v2:${keyId}:${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
 }
 
 export function decryptSecret(payload: string | null | undefined): string {
   if (!payload) return '';
-  if (!payload.startsWith('v1:')) return '';
-  const parts = payload.split(':');
-  if (parts.length !== 4) return '';
-  try {
-    const iv = Buffer.from(parts[1], 'hex');
-    const tag = Buffer.from(parts[2], 'hex');
-    const data = Buffer.from(parts[3], 'hex');
-    const decipher = createDecipheriv('aes-256-gcm', getMasterKey(), iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-  } catch {
+  const activeSeed = getActiveSeed();
+  const prevEntries = parsePreviousKeyEntries();
+
+  if (payload.startsWith('v2:')) {
+    const parts = payload.split(':');
+    if (parts.length !== 5) return '';
+    const [, keyId, ivHex, tagHex, dataHex] = parts;
+    const candidateKeys: Buffer[] = [
+      deriveKeyV2(activeSeed, keyId),
+      ...prevEntries
+        .filter(e => !e.keyId || e.keyId === keyId)
+        .map(e => deriveKeyV2(e.secret, keyId)),
+      ...prevEntries.map(e => deriveKeyV2(e.secret, e.keyId || getActiveKeyId())),
+    ];
+    for (const key of candidateKeys) {
+      try {
+        const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+        decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+        return Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]).toString('utf8');
+      } catch {
+        // Try next key in ring
+      }
+    }
     return '';
   }
+
+  if (payload.startsWith('v1:')) {
+    const parts = payload.split(':');
+    if (parts.length !== 4) return '';
+    const candidateKeys: Buffer[] = [deriveKeyV1(activeSeed), ...prevEntries.map(e => deriveKeyV1(e.secret))];
+    for (const key of candidateKeys) {
+      try {
+        const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(parts[1], 'hex'));
+        decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
+        return Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]).toString('utf8');
+      } catch {
+        // Try next key in ring
+      }
+    }
+  }
+  return '';
+}
+
+export function rewrapSecret(payload: string | null | undefined): { changed: boolean; value: string } {
+  if (!payload) return { changed: false, value: '' };
+  const targetVersion = `v2:${getActiveKeyId()}`;
+  if (getPayloadKeyVersion(payload) === targetVersion) {
+    return { changed: false, value: payload };
+  }
+  const plain = decryptSecret(payload);
+  if (!plain) return { changed: false, value: payload };
+  return { changed: true, value: encryptSecret(plain) };
 }
 
 export function encryptCredentialsMap(creds: Record<string, string>): string {
@@ -73,6 +153,19 @@ export function decryptCredentialsMap(enc: string | null | undefined): Record<st
 export function maskSecret(secret: string | undefined | null): string {
   if (!secret || secret.length < 4) return '';
   return '••••••••••••' + secret.slice(-4);
+}
+
+export function validatePasswordStrength(pw: string): { ok: boolean; error?: string } {
+  if (!pw || pw.length < 10) {
+    return { ok: false, error: 'Password must be at least 10 characters long.' };
+  }
+  if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[\d\W_]/.test(pw)) {
+    return {
+      ok: false,
+      error: 'Password must include uppercase letters, lowercase letters, and at least one number or symbol.',
+    };
+  }
+  return { ok: true };
 }
 
 // ---------- SSRF & Private-IP Egress Protection ----------
@@ -212,6 +305,89 @@ export function checkRateLimit(key: string, maxRequests: number, windowMs: numbe
   return { allowed: true, retryAfterSec: 0 };
 }
 
+export async function isDbBucketLocked(bucketKey: string): Promise<{ locked: boolean; retryAfterSec: number }> {
+  try {
+    const row = await one<{ locked_until: string | null }>(
+      'SELECT locked_until FROM auth_rate_limits WHERE bucket_key=?',
+      [bucketKey.slice(0, 190)]
+    );
+    if (row?.locked_until) {
+      const lockMs = new Date(row.locked_until.replace(' ', 'T') + 'Z').getTime();
+      if (lockMs > Date.now()) {
+        return { locked: true, retryAfterSec: Math.max(1, Math.ceil((lockMs - Date.now()) / 1000)) };
+      }
+    }
+    return { locked: false, retryAfterSec: 0 };
+  } catch {
+    return { locked: false, retryAfterSec: 0 };
+  }
+}
+
+export async function checkDbRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowSec: number,
+  lockoutSec = 0
+): Promise<{ allowed: boolean; retryAfterSec: number; locked: boolean }> {
+  const cleanKey = bucketKey.slice(0, 190);
+  try {
+    const nowMs = Date.now();
+    const nowStr = nowSql();
+    const existing = await one<{ hit_count: number; window_started_at: string; locked_until: string | null }>(
+      'SELECT hit_count, window_started_at, locked_until FROM auth_rate_limits WHERE bucket_key=?',
+      [cleanKey]
+    );
+
+    if (existing?.locked_until) {
+      const lockMs = new Date(existing.locked_until.replace(' ', 'T') + 'Z').getTime();
+      if (lockMs > nowMs) {
+        return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((lockMs - nowMs) / 1000)), locked: true };
+      }
+    }
+
+    const winStartMs = existing?.window_started_at
+      ? new Date(existing.window_started_at.replace(' ', 'T') + 'Z').getTime()
+      : 0;
+    const inWindow = existing && winStartMs + windowSec * 1000 > nowMs;
+
+    if (!inWindow) {
+      await exec(
+        `INSERT INTO auth_rate_limits (bucket_key, hit_count, window_started_at, locked_until, updated_at)
+         VALUES (?, 1, ?, NULL, ?)
+         ON DUPLICATE KEY UPDATE hit_count=1, window_started_at=VALUES(window_started_at), locked_until=NULL, updated_at=VALUES(updated_at)`,
+        [cleanKey, nowStr, nowStr]
+      );
+      return { allowed: true, retryAfterSec: 0, locked: false };
+    }
+
+    const nextCount = Number(existing.hit_count || 0) + 1;
+    const hitLimit = nextCount > maxRequests || (lockoutSec > 0 && nextCount >= maxRequests);
+    const lockUntilStr = lockoutSec > 0 && nextCount >= maxRequests ? nowSql(lockoutSec * 1000) : null;
+
+    await exec(
+      'UPDATE auth_rate_limits SET hit_count=?, locked_until=?, updated_at=? WHERE bucket_key=?',
+      [nextCount, lockUntilStr, nowStr, cleanKey]
+    );
+
+    if (hitLimit) {
+      const retrySec = lockoutSec > 0 ? lockoutSec : Math.max(1, Math.ceil((winStartMs + windowSec * 1000 - nowMs) / 1000));
+      return { allowed: false, retryAfterSec: retrySec, locked: Boolean(lockUntilStr) };
+    }
+    return { allowed: true, retryAfterSec: 0, locked: false };
+  } catch {
+    const mem = checkRateLimit(cleanKey, maxRequests, windowSec * 1000);
+    return { allowed: mem.allowed, retryAfterSec: mem.retryAfterSec, locked: false };
+  }
+}
+
+export async function resetDbRateLimit(bucketKey: string): Promise<void> {
+  try {
+    await exec('DELETE FROM auth_rate_limits WHERE bucket_key=?', [bucketKey.slice(0, 190)]);
+  } catch {
+    // non-fatal
+  }
+}
+
 export function getClientIp(req: Request): string {
   const fwd = req.headers.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0].trim();
@@ -226,6 +402,7 @@ export type ValidatedFileResult = {
   ext: string;
   byteSize: number;
   diskPath: string;
+  storageBackend: StorageBackend;
 };
 
 export async function validateAndStoreUpload(
@@ -258,25 +435,19 @@ export async function validateAndStoreUpload(
     mimeType = 'application/pdf';
     ext = 'pdf';
   } else {
-    throw new Error('Unsupported file format. Only verified PNG, JPEG, and WebP images are permitted (SVG is blocked for security).');
+    throw new Error('Unsupported file format. Only verified PNG, JPEG, WebP, or PDF files are permitted (SVG is blocked for security).');
   }
 
-  const safeTenant = tenantId.replace(/[^a-zA-Z0-9_-]/g, '');
   const fileId = 'fil-' + randomBytes(12).toString('hex');
-  const relDir = path.join('.storage', 'uploads', safeTenant);
-  const absDir = path.join(process.cwd(), relDir);
-  await fs.mkdir(absDir, { recursive: true });
-
-  const fileName = `${fileId}.${ext}`;
-  const relFilePath = path.join(relDir, fileName).replace(/\\/g, '/');
-  await fs.writeFile(path.join(absDir, fileName), buf);
+  const stored = await storeBufferToBackend(buf, tenantId, fileId, ext, mimeType);
 
   return {
     fileId,
     mimeType,
     ext,
     byteSize: buf.length,
-    diskPath: relFilePath,
+    diskPath: stored.diskPath,
+    storageBackend: stored.storageBackend,
   };
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "safety-alchemist",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -8,26 +8,32 @@
     "start": "node server.js",
     "typecheck": "tsc --noEmit",
     "db:schema": "node scripts/apply-schema.mjs",
-    "db:migrate": "node scripts/migrate-v003.mjs",
-    "db:verify": "node scripts/verify-v003.mjs",
+    "db:migrate": "node scripts/migrate-v004.mjs",
+    "db:verify": "node scripts/verify-v004.mjs",
+    "security:rotate-keys": "node scripts/rotate-keys.mjs",
     "db:seed": "node scripts/seed.mjs",
     "db:reset": "node scripts/apply-schema.mjs --drop && node scripts/seed.mjs"
   },
   "dependencies": {
-    "csv-parse": "^5.5.6",
+    "@anthropic-ai/sdk": "^1.10.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1171.0",
+    "@aws-sdk/client-s3": "^3.1171.0",
+    "@aws-sdk/s3-request-presigner": "^3.1171.0",
+    "@google/genai": "^3.6.0",
     "dotenv": "^16.4.5",
-    "eslint-config-next": "^16.4.3",
+    "eslint-config-next": "^16.4.6",
     "mysql2": "^3.11.4",
-    "next": "^16.4.3",
-    "nodemailer": "^6.9.16",
+    "next": "^16.4.6",
+    "nodemailer": "^10.6.0",
+    "openai": "^7.60.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
-    "@types/nodemailer": "^6.4.16",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "csv-parse": "^7.0.3",
     "typescript": "^5.6.3"
   },
   "engines": {

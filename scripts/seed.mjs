@@ -516,4 +516,6 @@ await ins('timesheet_entries', {
 console.log('Demo tenants seeded. Recommendations: ' + (recNo - 101) + ' · Loss Control Jobs: ' + WORK_JOBS.length);
 const { runMigrateV003 } = await import('./migrate-v003.mjs');
 await runMigrateV003(conn);
+const { runMigrateV004 } = await import('./migrate-v004.mjs');
+await runMigrateV004(conn);
 await conn.end();

@@ -22,12 +22,20 @@ export async function POST(req: Request) {
 
       const id = 'eng-' + randomBytes(4).toString('hex');
       const budget = Math.max(0, Number(body.annual_budget || 45000));
+      const hoursBudget = Math.max(
+        1,
+        Number(body.annual_hours_budget ?? Math.round(Math.max(10, budget / 185) * 10) / 10)
+      );
+      const displayMode = ['inherit', 'fees_and_hours', 'hours_only'].includes(body.display_mode)
+        ? body.display_mode
+        : 'inherit';
+
       await exec(
         `INSERT INTO engagements
           (id, tenant_id, source_id, referral_source_id, member_id, title, billing_model,
-           annual_budget, spent_to_date, planned_amount, billed_amount,
+           annual_budget, annual_hours_budget, display_mode, spent_to_date, planned_amount, billed_amount,
            deliverables_total, deliverables_done, start_date, end_date, status, last_activity_at, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, 0, ?, ?, 'on_pace', ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, 0, ?, ?, 'on_pace', ?, ?)`,
         [
           id,
           s.tenantId,
@@ -37,6 +45,8 @@ export async function POST(req: Request) {
           String(body.title || 'Annual Loss Control Program').slice(0, 220),
           ['drawdown', 'fixed_deliverable', 'hourly'].includes(body.billing_model) ? body.billing_model : 'drawdown',
           budget,
+          hoursBudget,
+          displayMode,
           budget,
           Math.max(0, Number(body.deliverables_total || 12)),
           body.start_date || new Date().toISOString().slice(0, 10),
@@ -47,11 +57,23 @@ export async function POST(req: Request) {
       );
       await exec(
         `INSERT INTO engagement_service_lines
-          (id, engagement_id, service_name, unit_type, planned_count, done_count, rate_each, planned_total, spent_total, sort_order)
-         VALUES (?, ?, 'Member risk control surveys', 'fixed_fee', ?, 0, 1950, ?, 0, 1)`,
-        ['esl-' + randomBytes(4).toString('hex'), id, Math.max(0, Number(body.deliverables_total || 12)), budget]
+          (id, engagement_id, service_name, unit_type, planned_count, done_count, budgeted_hours, rate_each, planned_total, spent_total, sort_order)
+         VALUES (?, ?, 'Member risk control surveys', 'fixed_fee', ?, 0, ?, 1950, ?, 0, 1)`,
+        ['esl-' + randomBytes(4).toString('hex'), id, Math.max(0, Number(body.deliverables_total || 12)), hoursBudget, budget]
       );
       return NextResponse.json({ ok: true, id });
+    }
+
+    if (action === 'update_display_mode') {
+      if (!s.permissions.has('team:billing.manage')) {
+        return NextResponse.json({ error: 'Missing team:billing.manage permission.' }, { status: 403 });
+      }
+      const id = String(body.id || '');
+      const displayMode = ['inherit', 'fees_and_hours', 'hours_only'].includes(body.display_mode)
+        ? body.display_mode
+        : 'inherit';
+      await exec('UPDATE engagements SET display_mode=? WHERE id=? AND tenant_id=?', [displayMode, id, s.tenantId]);
+      return NextResponse.json({ ok: true, display_mode: displayMode });
     }
 
     if (action === 'log_activity') {

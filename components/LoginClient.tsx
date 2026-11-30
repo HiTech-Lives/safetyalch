@@ -40,6 +40,8 @@ export default function LoginClient({
     platform: { id: string; name: string; role: string } | null;
     tenants: { tenantId: string; tenantName: string; role: string; accent: string }[];
   } | null>(null);
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -85,6 +87,44 @@ export default function LoginClient({
       return;
     }
 
+    if (body.mfaRequired && body.challengeToken) {
+      setMfaChallengeToken(body.challengeToken);
+      setMfaCode('');
+      return;
+    }
+
+    const totalTargets = (body.workspaces?.platform ? 1 : 0) + (body.workspaces?.tenants?.length || 0);
+    if (totalTargets > 1 && !nextPath) {
+      setWorkspaces(body.workspaces);
+      return;
+    }
+
+    router.push(body.redirectTo || '/today');
+    router.refresh();
+  }
+
+  async function submitMfa(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mfaChallengeToken || !mfaCode.trim()) return;
+    setBusy(true);
+    setErr(null);
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'verify_mfa_login',
+        challengeToken: mfaChallengeToken,
+        code: mfaCode.trim(),
+      }),
+    });
+    const body = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setErr(body.error || 'Invalid MFA verification code.');
+      return;
+    }
+
+    setMfaChallengeToken(null);
     const totalTargets = (body.workspaces?.platform ? 1 : 0) + (body.workspaces?.tenants?.length || 0);
     if (totalTargets > 1 && !nextPath) {
       setWorkspaces(body.workspaces);
@@ -165,12 +205,48 @@ export default function LoginClient({
             <Pill kind="ink">{APP_VERSION_TAG} Dual-Plane RBAC</Pill>
           </div>
           <h1 style={{ margin: '6px 0 14px', font: '700 26px/1.1 var(--fh)', textTransform: 'uppercase' }}>
-            {workspaces ? 'Select Destination Plane' : 'Sign In to Safety Alchemist'}
+            {mfaChallengeToken
+              ? 'Two-Factor Verification'
+              : workspaces
+              ? 'Select Destination Plane'
+              : 'Sign In to Safety Alchemist'}
           </h1>
 
           {err && <div className="banner warn" style={{ marginBottom: 14 }}>{err}</div>}
 
-          {workspaces ? (
+          {mfaChallengeToken ? (
+            <form onSubmit={submitMfa} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--n7)' }}>
+                Enter the 6-digit code from your Authenticator app for <strong>{email}</strong>, or an 8-character backup recovery code.
+              </div>
+              <label className="field">
+                <span>Authenticator or Recovery Code</span>
+                <input
+                  className="input mono"
+                  value={mfaCode}
+                  onChange={e => setMfaCode(e.target.value)}
+                  placeholder="123456 or A1B2-C3D4"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  required
+                />
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {busy ? 'Verifying Code…' : 'Verify & Sign In →'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setMfaChallengeToken(null);
+                  setMfaCode('');
+                  setErr(null);
+                }}
+              >
+                ← Back to Password Sign In
+              </button>
+            </form>
+          ) : workspaces ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 13, color: 'var(--n7)', marginBottom: 4 }}>
                 Your identity (<strong>{email}</strong>) is authorized across multiple planes. Choose where to enter:

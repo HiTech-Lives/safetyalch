@@ -46,12 +46,14 @@ export default function WorkQueueManager({
   sources,
   members,
   staff,
+  canViewFees,
 }: {
   jobs: any[];
   engagements: any[];
   sources: any[];
   members: any[];
   staff: any[];
+  canViewFees: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<'queue' | 'billing'>('queue');
@@ -81,6 +83,7 @@ export default function WorkQueueManager({
   const [engagementId, setEngagementId] = useState(engagements[0]?.id || '');
   const [memberId, setMemberId] = useState('');
   const [fee, setFee] = useState('1850');
+  const [budgetedHours, setBudgetedHours] = useState('10');
   const [jobStatus, setJobStatus] = useState('scheduled');
   const [assignedTo, setAssignedTo] = useState(staff[0]?.id || '');
   const [receivedDate, setReceivedDate] = useState(new Date().toISOString().slice(0, 10));
@@ -131,7 +134,9 @@ export default function WorkQueueManager({
       setSiteContact(p.site_contact || '');
       setContactPhone(p.contact_phone || '');
       setContactEmail(p.contact_email || '');
-      setFee(String(p.fee || 1850));
+      const parsedFee = Number(p.fee || 1850);
+      setFee(String(parsedFee));
+      setBudgetedHours(String(Math.round(Math.max(2, parsedFee / 185) * 10) / 10));
       setReceivedDate(p.received_date || new Date().toISOString().slice(0, 10));
       setDueDate(p.due_date || '');
       setVisitScheduledDate(p.visit_scheduled_date || new Date().toISOString().slice(0, 10));
@@ -180,7 +185,8 @@ export default function WorkQueueManager({
         contact_email: contactEmail,
         engagement_id: engagementId || null,
         member_id: memberId || null,
-        fee: Number(fee),
+        fee: canViewFees ? Number(fee) : undefined,
+        budgeted_hours: Number(budgetedHours || 10),
         status: jobStatus,
         assigned_to: assignedTo || null,
         received_date: receivedDate,
@@ -242,12 +248,14 @@ export default function WorkQueueManager({
           style={{ cursor: 'pointer' }}
           onClick={() => {
             setStatusFilter('delivered');
-            setUnbilledOnly(true);
+            if (canViewFees) setUnbilledOnly(true);
           }}
         >
-          <div className="kicker">5 · Delivered, Not Billed</div>
-          <div className="kpi-num" style={{ color: 'var(--ok)' }}>{deliveredUnbilledCount}</div>
-          <div className="kpi-sub">Ready for 1-click billing</div>
+          <div className="kicker">{canViewFees ? '5 · Delivered, Not Billed' : '5 · Delivered Reports'}</div>
+          <div className="kpi-num" style={{ color: 'var(--ok)' }}>
+            {canViewFees ? deliveredUnbilledCount : jobs.filter(j => j.status === 'delivered').length}
+          </div>
+          <div className="kpi-sub">{canViewFees ? 'Ready for 1-click billing' : 'Completed & released to client'}</div>
         </div>
       </div>
 
@@ -262,13 +270,15 @@ export default function WorkQueueManager({
             >
               Queue ({jobs.length})
             </button>
-            <button
-              type="button"
-              className={'btn btn-sm ' + (tab === 'billing' ? 'btn-primary' : '')}
-              onClick={() => setTab('billing')}
-            >
-              Billing ({jobs.filter(j => j.status === 'delivered').length})
-            </button>
+            {canViewFees && (
+              <button
+                type="button"
+                className={'btn btn-sm ' + (tab === 'billing' ? 'btn-primary' : '')}
+                onClick={() => setTab('billing')}
+              >
+                Billing ({jobs.filter(j => j.status === 'delivered').length})
+              </button>
+            )}
             <span style={{ color: 'var(--line)' }}>|</span>
             {(['all', 'carrier', 'captive', 'commercial'] as const).map(st => (
               <button
@@ -349,10 +359,12 @@ export default function WorkQueueManager({
             <option value="delivered">Delivered</option>
           </select>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
-            <input type="checkbox" checked={unbilledOnly} onChange={e => setUnbilledOnly(e.target.checked)} />
-            <span>Unbilled only</span>
-          </label>
+          {canViewFees && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
+              <input type="checkbox" checked={unbilledOnly} onChange={e => setUnbilledOnly(e.target.checked)} />
+              <span>Unbilled only</span>
+            </label>
+          )}
         </div>
 
         {/* Work Queue Table */}
@@ -366,9 +378,9 @@ export default function WorkQueueManager({
                 <th>Service</th>
                 <th>Assigned To</th>
                 <th>Visit / Due</th>
-                <th>Fee</th>
+                <th>{canViewFees ? 'Fee & Hours' : 'Hours (Logged / Budget)'}</th>
                 <th>Status</th>
-                <th>Billed</th>
+                {canViewFees && <th>Billed</th>}
               </tr>
             </thead>
             <tbody>
@@ -398,7 +410,13 @@ export default function WorkQueueManager({
                       </div>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{j.insured_name}</div>
+                      {j.member_id ? (
+                        <Link href={`/members/${j.member_id}`} style={{ fontWeight: 600 }}>
+                          {j.insured_name}
+                        </Link>
+                      ) : (
+                        <div style={{ fontWeight: 600 }}>{j.insured_name}</div>
+                      )}
                       <div className="muted" style={{ fontSize: 11.5 }}>
                         {j.site_address || j.site_name || 'Primary location'}
                       </div>
@@ -436,7 +454,23 @@ export default function WorkQueueManager({
                       <div className="muted">Due: {j.due_date || '—'}</div>
                     </td>
                     <td className="mono" style={{ fontWeight: 600 }}>
-                      ${Number(j.fee).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {j.can_view_fees && j.fee !== null ? (
+                        <>
+                          <div>${Number(j.fee).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                          <div className="muted" style={{ fontSize: 11, fontWeight: 400 }}>
+                            {Number(j.logged_hours || 0).toFixed(1)} / {Number(j.budgeted_hours || 0).toFixed(1)} hrs
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            {Number(j.logged_hours || 0).toFixed(1)} / {Number(j.budgeted_hours || 0).toFixed(1)} hrs
+                          </div>
+                          <div className="muted" style={{ fontSize: 10.5, fontWeight: 400 }}>
+                            Hours-only mode
+                          </div>
+                        </>
+                      )}
                     </td>
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
@@ -453,19 +487,21 @@ export default function WorkQueueManager({
                         )}
                       </div>
                     </td>
-                    <td>
-                      {j.billed ? (
-                        <span className="chip ok">Billed ✓</span>
-                      ) : j.status === 'delivered' ? (
-                        <button type="button" className="btn btn-sm btn-acc" onClick={() => billJob(j.id)}>
-                          Bill
-                        </button>
-                      ) : (
-                        <span className="muted mono" style={{ fontSize: 11 }}>
-                          —
-                        </span>
-                      )}
-                    </td>
+                    {canViewFees && (
+                      <td>
+                        {j.billed ? (
+                          <span className="chip ok">Billed ✓</span>
+                        ) : j.status === 'delivered' ? (
+                          <button type="button" className="btn btn-sm btn-acc" onClick={() => billJob(j.id)}>
+                            Bill
+                          </button>
+                        ) : (
+                          <span className="muted mono" style={{ fontSize: 11 }}>
+                            —
+                          </span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -645,10 +681,20 @@ export default function WorkQueueManager({
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                      <div className="field">
-                        <label>Fee ($)</label>
-                        <input type="number" step="0.01" value={fee} onChange={e => setFee(e.target.value)} className="mono" />
-                      </div>
+                      {canViewFees ? (
+                        <div className="field">
+                          <label>Fee ($) &amp; Hrs</label>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: 6 }}>
+                            <input type="number" step="0.01" value={fee} onChange={e => setFee(e.target.value)} className="mono" />
+                            <input type="number" step="0.5" value={budgetedHours} onChange={e => setBudgetedHours(e.target.value)} className="mono" title="Budgeted hours" />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="field">
+                          <label>Budgeted Hours</label>
+                          <input type="number" step="0.5" value={budgetedHours} onChange={e => setBudgetedHours(e.target.value)} className="mono" />
+                        </div>
+                      )}
                       <div className="field">
                         <label>Status</label>
                         <select value={jobStatus} onChange={e => setJobStatus(e.target.value)}>
@@ -773,12 +819,18 @@ export default function WorkQueueManager({
                   <div className="muted" style={{ fontSize: 12 }}>Requested by: {selectedJob.requested_by || '—'}</div>
                 </div>
                 <div>
-                  <div className="kicker">Approved Fee &amp; Billing</div>
+                  <div className="kicker">
+                    {selectedJob.can_view_fees && selectedJob.fee !== null ? 'Approved Fee, Hours & Billing' : 'Budgeted & Logged Hours'}
+                  </div>
                   <div className="mono" style={{ fontWeight: 700, fontSize: 16 }}>
-                    ${Number(selectedJob.fee).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {selectedJob.can_view_fees && selectedJob.fee !== null
+                      ? `$${Number(selectedJob.fee).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                      : `${Number(selectedJob.logged_hours || 0).toFixed(1)} / ${Number(selectedJob.budgeted_hours || 0).toFixed(1)} hrs`}
                   </div>
                   <div className="muted" style={{ fontSize: 12 }}>
-                    {selectedJob.billed ? `Billed on ${selectedJob.billed_at}` : 'Unbilled'}
+                    {selectedJob.can_view_fees && selectedJob.fee !== null
+                      ? `${Number(selectedJob.logged_hours || 0).toFixed(1)} / ${Number(selectedJob.budgeted_hours || 0).toFixed(1)} hrs · ${selectedJob.billed ? `Billed on ${selectedJob.billed_at}` : 'Unbilled'}`
+                      : 'Hours-only visibility active'}
                   </div>
                 </div>
               </div>

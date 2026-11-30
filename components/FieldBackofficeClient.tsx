@@ -12,6 +12,7 @@ export default function FieldBackofficeClient({
   expenses,
   timesheets,
   userName,
+  canViewFees = false,
 }: {
   jobs: any[];
   engagements: any[];
@@ -19,6 +20,7 @@ export default function FieldBackofficeClient({
   expenses: any[];
   timesheets: any[];
   userName: string;
+  canViewFees?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<MobileTab>('my_jobs');
@@ -231,7 +233,7 @@ export default function FieldBackofficeClient({
                   <th>Job / Carrier Ref</th>
                   <th>Policyholder &amp; Site</th>
                   <th>Program</th>
-                  <th>Fee</th>
+                  <th>{canViewFees ? 'Fee & Hours' : 'Hours (Logged / Budget)'}</th>
                   <th>Status</th>
                   <th>Field Actions</th>
                 </tr>
@@ -247,7 +249,20 @@ export default function FieldBackofficeClient({
                       <div className="muted" style={{ fontSize: 12 }}>{j.site_address}</div>
                     </td>
                     <td style={{ fontSize: 12.5 }}>{j.program_title || 'Direct Commercial'}</td>
-                    <td className="mono">${Number(j.fee).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                    <td className="mono">
+                      {j.can_view_fees && j.fee !== null ? (
+                        <>
+                          <div>${Number(j.fee).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                          <div className="muted" style={{ fontSize: 11 }}>
+                            {Number(j.logged_hours || 0).toFixed(1)} / {Number(j.budgeted_hours || 0).toFixed(1)} hrs
+                          </div>
+                        </>
+                      ) : (
+                        <span>
+                          {Number(j.logged_hours || 0).toFixed(1)} / {Number(j.budgeted_hours || 0).toFixed(1)} hrs
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <span className={'chip ' + (j.status === 'delivered' ? 'ok' : 'warn')}>{j.status}</span>
                     </td>

@@ -84,31 +84,43 @@ export type TeamPermission =
   | 'team:acl.manage'
   | 'team:billing.manage'
   | 'team:billing.view'
+  | 'team:fees.view'
   | 'team:brand.manage'
   | 'team:taxonomy.manage'
   | 'team:members.manage'
   | 'team:members.assign'
+  | 'team:crm.manage'
+  | 'team:crm.internal_notes'
   | 'team:forms.tenant_manage'
   | 'team:regulations.supplemental_manage'
+  | 'team:osha.manage'
   | 'team:inspections.execute'
   | 'team:qc.approve'
   | 'team:timesheets.approve'
+  | 'team:reports.view'
+  | 'team:reports.custom_builder'
   | 'team:reports.share';
 
 export const TEAM_PERMISSION_LABELS: { key: TeamPermission; label: string; group: string }[] = [
   { key: 'team:users.manage', label: 'Invite, Suspend & Assign Team Users', group: 'Team & Security' },
   { key: 'team:acl.manage', label: 'Configure Per-User ACL Checkboxes & Admin Roles', group: 'Team & Security' },
   { key: 'team:billing.manage', label: 'Purchase Seats & Mark Jobs Billed', group: 'Billing & Programs' },
-  { key: 'team:billing.view', label: 'View Engagements, Budgets & Billing', group: 'Billing & Programs' },
+  { key: 'team:billing.view', label: 'View Engagements & Program Tracking (Hours or Fees)', group: 'Billing & Programs' },
+  { key: 'team:fees.view', label: 'View Client Dollar Fees, Rates & Program Dollar Budgets', group: 'Billing & Programs' },
   { key: 'team:brand.manage', label: 'Manage Branding, Domain & Cloud AI Keys', group: 'Settings' },
   { key: 'team:taxonomy.manage', label: 'Customize Groups ("Gems"), Industries & Hierarchy', group: 'Settings' },
   { key: 'team:members.manage', label: 'Create/Edit Members, Sites & Watch-List Flags', group: 'Operations' },
   { key: 'team:members.assign', label: 'Assign Consultants, Visits, Jobs & Certs', group: 'Operations' },
+  { key: 'team:crm.manage', label: 'Add & Manage CRM Notes, Flags & Pre-Visit Briefs', group: 'CRM & Accounts' },
+  { key: 'team:crm.internal_notes', label: 'View & Post Restricted Internal Admin/QC CRM Notes', group: 'CRM & Accounts' },
   { key: 'team:forms.tenant_manage', label: 'Create/Edit Tenant Forms, Policies & Book of Recs', group: 'Compliance' },
   { key: 'team:regulations.supplemental_manage', label: 'Add Tenant Supplemental Citations & Verify Sources', group: 'Compliance' },
+  { key: 'team:osha.manage', label: 'Configure OSHA Connectors, Enforcement Pulls & 300A ITA', group: 'Reports & OSHA' },
   { key: 'team:inspections.execute', label: 'Execute Field Inspections, Capture & Quick Reports', group: 'Field' },
   { key: 'team:qc.approve', label: 'QC Review, Revise Wording & Release Reports', group: 'Field' },
   { key: 'team:timesheets.approve', label: 'Approve / Send Back Crew Timesheets & Expenses', group: 'Billing & Programs' },
+  { key: 'team:reports.view', label: 'Access Reports Center & Run Scoped Standard Reports', group: 'Reports & OSHA' },
+  { key: 'team:reports.custom_builder', label: 'Use Combinatorial Custom Report Builder & Multi-Tab Exports', group: 'Reports & OSHA' },
   { key: 'team:reports.share', label: 'Generate Expiring External Broker/Carrier Share Links', group: 'Operations' },
 ];
 
@@ -119,33 +131,50 @@ export const TEAM_ROLE_DEFAULTS: Record<TeamRole, TeamPermission[]> = {
     'team:acl.manage',
     'team:billing.manage',
     'team:billing.view',
+    'team:fees.view',
     'team:brand.manage',
     'team:taxonomy.manage',
     'team:members.manage',
     'team:members.assign',
+    'team:crm.manage',
+    'team:crm.internal_notes',
     'team:forms.tenant_manage',
     'team:regulations.supplemental_manage',
+    'team:osha.manage',
     'team:inspections.execute',
     'team:qc.approve',
     'team:timesheets.approve',
+    'team:reports.view',
+    'team:reports.custom_builder',
     'team:reports.share',
   ],
   supervisor: [
     'team:members.manage',
     'team:members.assign',
+    'team:crm.manage',
     'team:inspections.execute',
     'team:qc.approve',
     'team:timesheets.approve',
+    'team:reports.view',
+    'team:reports.custom_builder',
     'team:reports.share',
   ],
   consultant: [
+    'team:crm.manage',
     'team:inspections.execute',
+    'team:reports.view',
   ],
   underwriting: [
     'team:billing.view',
+    'team:crm.manage',
+    'team:crm.internal_notes',
+    'team:reports.view',
+    'team:reports.custom_builder',
     'team:reports.share',
   ],
-  viewer: [],
+  viewer: [
+    'team:reports.view',
+  ],
 };
 
 export function evaluateTeamPermissions(

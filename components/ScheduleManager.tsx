@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Frame, Pill } from './ui';
@@ -153,8 +154,18 @@ export default function ScheduleManager({
                   >
                     <span style={{ font: '700 15px/1.1 var(--fh)' }}>{fmtDay(v.scheduled_for)}</span>
                     <span>
-                      <span style={{ display: 'block', fontSize: 13.5, fontWeight: 500 }}>{v.member} · {v.site}</span>
-                      <span className="sub">{v.form_name} · {v.jurisdiction}</span>
+                      <span style={{ display: 'block', fontSize: 13.5, fontWeight: 500 }}>
+                        {v.member} · {v.site}
+                        {v.pinned_notes_count > 0 && (
+                          <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: 'var(--acc)' }}>
+                            ⚑ {v.pinned_notes_count} Pre-Visit Note{v.pinned_notes_count > 1 ? 's' : ''}
+                          </span>
+                        )}
+                      </span>
+                      <span className="sub">
+                        {v.form_name} · {v.jurisdiction}
+                        {v.open_recs_count > 0 ? ` · ${v.open_recs_count} open rec(s)` : ''}
+                      </span>
                     </span>
                     <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                       {v.lead ? <span style={{ fontSize: 13, fontWeight: 500 }}>{shortName(v.lead)}{v.attendees ? ' +' + v.attendees : ''}</span> : <Pill kind="unassigned">Unassigned</Pill>}
@@ -234,9 +245,28 @@ export default function ScheduleManager({
                 <div className="kicker">Visit #{openVisit.id} · {openVisit.jurisdiction}</div>
                 <h2>{openVisit.member} · {openVisit.site}</h2>
               </div>
+              <Link href={`/members/${openVisit.member_id}`} className="btn btn-sm btn-acc">
+                360° Dossier →
+              </Link>
               <button className="btn" style={{ width: 36, height: 36, padding: 0 }} onClick={() => setOpenVisit(null)} aria-label="Close">×</button>
             </div>
             <form onSubmit={saveVisit} className="drawer-body">
+              {(openVisit.open_recs_count > 0 || (openVisit.pre_visit_briefs && openVisit.pre_visit_briefs.length > 0)) && (
+                <div style={{ padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--line)', borderLeft: '4px solid var(--acc)', fontSize: 12.5 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                    Pre-Visit Briefing ({openVisit.open_recs_count || 0} open / {openVisit.repeat_recs_count || 0} repeat recs)
+                  </div>
+                  {(openVisit.pre_visit_briefs || []).map((b: any) => (
+                    <div key={b.id} style={{ paddingTop: 6, marginTop: 6, borderTop: '1px solid var(--div2)' }}>
+                      <div style={{ fontWeight: 600 }}>
+                        {b.pin_for_next_visit ? '📌 ' : ''}{b.subject}
+                        <span className="muted" style={{ fontWeight: 400 }}> · {b.author_name}</span>
+                      </div>
+                      <div style={{ marginTop: 2 }}>{b.body}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
               <label className="field">
                 <span>Scheduled date</span>
                 <input className="input" type="date" value={editDate} onChange={e => setEditDate(e.target.value)} required />

@@ -22,6 +22,7 @@ import {
 const SECRET_KEYS = [
   'awsAccessKeyId',
   'awsSecretAccessKey',
+  'awsSessionToken',
   'awsBedrockApiKey',
   'azureApiKey',
   'elevenlabsApiKey',

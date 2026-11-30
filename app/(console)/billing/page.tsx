@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/ui';
 import SeatButtons from '@/components/SeatButtons';
+import FeeVisibilityPolicyForm from '@/components/FeeVisibilityPolicyForm';
 import { getSession, can } from '@/lib/session';
 import { seatUsage, getTenant } from '@/lib/queries';
 
@@ -8,6 +9,7 @@ export default async function BillingPage() {
   const s = await getSession();
   if (!can.seeBilling(s)) redirect('/today');
   const [seats, t] = await Promise.all([seatUsage(s), getTenant(s)]);
+  const canEditFeePolicy = s.role === 'owner' || (s.permissions.has('team:billing.manage') && s.permissions.has('team:acl.manage'));
   const rows: [string, string, number, string][] = [
     ['Owners', 'Maximum two. Can inspect.', seats.by.owner ?? 0, 'Paid seat'],
     ['Admins', 'Console only. No app access.', seats.by.admin ?? 0, 'Free'],
@@ -36,6 +38,7 @@ export default async function BillingPage() {
           </div>
         </div>
         {can.spendMoney(s) && <SeatButtons free={seats.free} />}
+        <FeeVisibilityPolicyForm initialMode={t.fee_visibility_mode || 'acl_per_user'} canEdit={canEditFeePolicy} />
       </div>
     </>
   );

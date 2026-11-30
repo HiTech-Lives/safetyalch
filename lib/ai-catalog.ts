@@ -23,6 +23,7 @@ export type AIConfig = {
   awsRegion?: string;
   awsAccessKeyId?: string;
   awsSecretAccessKey?: string;
+  awsSessionToken?: string;
   awsBedrockEndpoint?: string;
   awsBedrockApiKey?: string;
   azureEndpoint?: string;
@@ -229,15 +230,20 @@ export const AI_PROVIDER_CATALOG: {
     name: 'Google Gemini API',
     shortName: 'Gemini',
     badge: 'Optional Cloud',
-    description: 'Google Gemini 2.5 Flash-Lite / Flash multimodal API.',
+    description: 'Google Gemini 3.1 Pro / 2.5 Flash multimodal API via official @google/genai SDK.',
     textModels: [
-      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', tier: 'Low Cost' },
+      { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', tier: 'Flagship Reasoning' },
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'Balanced' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', tier: 'Low Cost' },
     ],
-    visionModels: [{ id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite Vision', tier: 'Low Cost' }],
-    sttModels: [{ id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Native Audio STT', tier: 'Multimodal' }],
+    visionModels: [
+      { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Vision', tier: 'High Accuracy OCR' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash Vision', tier: 'Balanced' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite Vision', tier: 'Low Cost' },
+    ],
+    sttModels: [{ id: 'gemini-2.5-flash', label: 'Gemini 2.5 Native Audio STT', tier: 'Multimodal' }],
     ttsModels: [],
-    audioModels: [{ id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Native Audio', tier: 'Multimodal' }],
+    audioModels: [{ id: 'gemini-2.5-flash', label: 'Gemini 2.5 Native Audio', tier: 'Multimodal' }],
   },
   {
     id: 'anthropic',

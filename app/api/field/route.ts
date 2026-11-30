@@ -355,13 +355,14 @@ export async function POST(req: Request) {
       const validated = await validateAndStoreUpload(fileObj, s.tenantId, { maxBytes: 8 * 1024 * 1024 });
 
       await q(
-        `INSERT INTO stored_files (id, tenant_id, member_id, inspection_id, mime_type, byte_size, disk_path, original_name, uploaded_by_user)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO stored_files (id, tenant_id, member_id, inspection_id, storage_backend, mime_type, byte_size, disk_path, original_name, uploaded_by_user)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
         [
           validated.fileId,
           s.tenantId,
           insp.member_id,
           inspectionId,
+          validated.storageBackend,
           validated.mimeType,
           validated.byteSize,
           validated.diskPath,

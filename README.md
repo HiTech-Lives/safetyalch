@@ -1,15 +1,35 @@
-# The Safety Alchemist (`v0.0.3`)
+# The Safety Alchemist (`v0.0.4`)
 
-![Version](https://img.shields.io/badge/version-v0.0.3-241f1c)
+![Version](https://img.shields.io/badge/version-v0.0.4-241f1c)
 ![Next.js](https://img.shields.io/badge/Next.js-16.4-000000)
 ![React](https://img.shields.io/badge/React-19.3-1f4f6e)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0%2B-4479a1)
 
-**Multi-Tenant EHS Inspection, Captive Loss-Control, 56-Jurisdiction Regulation & Abatement Platform**  
-Built with **Next.js 16.4 (App Router)**, **React 19.3**, **TypeScript**, and **MySQL 8** (`53` tables · `14` compliance & immutability triggers).
+**Multi-Tenant EHS Inspection, CRM & Pre-Visit Intelligence, Captive Loss-Control, Modular FedOSHA/Cal-OSHA + ITA 300A & Combinatorial Analytics Platform**  
+Built with **Next.js 16.4 (App Router)**, **React 19.3**, **TypeScript**, and **MySQL 8** (`63` tables · `14` compliance & immutability triggers).
 
 The Safety Alchemist is a white-labeled, multi-tenant B2B SaaS platform engineered for **safety consultancies**, **workers' compensation Self-Insured Groups (SIGs) & captives**, **trade associations**, and **multi-site employers** across **12 Core Shield & Specialty Industry Lines** and **32 Sub-Sectors**.
+
+---
+
+## What's New in `v0.0.4`
+
+- **Official Cloud & AI Provider SDK Architecture (`lib/ai.ts`, `lib/storage.ts`, `/settings/ai`)**:
+  - Replaced hand-rolled SigV4 and raw cloud REST calls with official modular SDKs: `@aws-sdk/client-bedrock-runtime` (`BedrockRuntimeClient` + `ConverseCommand` supporting Bedrock IAM/STS keys), `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@google/genai` (Gemini 3.1 Pro & 2.5 Flash), `@anthropic-ai/sdk` (Claude Sonnet 4.5), and `openai` (`OpenAI` + `AzureOpenAI`), with local filesystem fallback when S3 isn't configured.
+- **Dedicated `CRM & Accounts` Section, 360° Dossiers & Pre-Visit Briefings (`/crm`, `/crm/directory`, `/members/[id]`)**:
+  - Top-level **CRM & Accounts** sidebar navigation linking Member, Site, Visit, Job, Inspection, and threaded parent notes (`crm_notes`, `crm_note_flags`, `crm_note_attachments`).
+  - Single-step drag-and-drop `PNG`/`JPEG`/`WebP`/`PDF` file uploads, `internal_admin_qc` confidentiality gating, backdatable activity logs, customizable pre-visit alert flags, and multi-tab **360° Account Dossiers** (`/members/[id]`), plus live pre-visit briefings surfaced directly on `/field/route` and `/schedule`.
+- **Configurable Fee vs. Hours-Only Visibility (`team:fees.view`, `/billing`, `/work-queue`, `/engagements`)**:
+  - Granular per-user ACL permission `team:fees.view` paired with workspace policy (`tenants.fee_visibility_mode`: `acl_per_user` vs `hours_only_non_owners`) and per-engagement `display_mode` overrides (`inherit`, `fees_and_hours`, `hours_only`).
+  - Enforces server-side dollar scrubbing while displaying Budgeted, Planned, and Logged Service Hours so field consultants can manage workloads without viewing confidential fees.
+- **Universal Combinatorial Report Engine (`/reports`)**:
+  - Role- and row-scoped (`crewIds`, `member_assignments`, `groupScopes`, `team:fees.view`) query & pivot builder across **8 Subject Areas** (`Inspections`, `Recommendations`, `Accounts & 30/60/90/120+ Day Aging`, `CRM Activity`, `Work Queue QC`, `Engagements`, `Timesheets & Expenses`, `OSHA Enforcement, 300A & Team ACL`).
+  - Includes **12 One-Click Presets**, cascading multi-filters, 1–2D Group-By pivots with inline Bar & 100% Stacked Bar charts, saved workspace presets (`saved_reports`), **Safe CSV**, **Multi-Tab Excel SpreadsheetML (`.xls`)**, and **Print/PDF** exports.
+- **Modular Cal/OSHA & ALL FedOSHA Connectors + Form 300A ITA Write-Submission (`/regulations`, `/api/osha`)**:
+  - 5 independently toggleable modules (`tenants.osha_config_json` + AES-256-GCM encrypted `tenants.osha_credentials_enc`): `fed_ecfr` (`ecfr.gov` Title 29 Parts 1904/1910/1915/1917/1918/1926/1928), `fed_register`, `calosha_title8` (`dir.ca.gov/title8` + `data.ca.gov`), `dol_enforcement_v4` (`apiprod.dol.gov/v4` inspection & citation pulls across FedOSHA & Cal/OSHA), and `osha_ita_300a` (zero-PII Form 300A math validation + JSON POST to OSHA ITA Sandbox or Production).
+- **SOC 2 Type II & ISO 27001 Security Center (`/settings/security`)**:
+  - RFC 6238 TOTP Authenticator MFA + one-time backup recovery codes, DB-backed brute-force lockout & session revocation (`auth_rate_limits`, `mfa_login_challenges`), strict SMTP TLS (`nodemailer@10`), configurable MySQL TLS (`DATABASE_SSL_MODE`), `v2:<keyId>` AES-256-GCM key rotation (`npm run security:rotate-keys`), and CycloneDX SBOM + zero-vulnerability GitHub Actions CI gate (`.github/workflows/security-compliance.yml`).
 
 ---
 
@@ -147,8 +167,8 @@ npm run dev            # Starts Next.js 16 dev server at http://localhost:3000
 For an **existing `v0.0.1` / `v0.0.2` database** (non-destructive, zero data loss):
 ```bash
 npm install
-npm run db:migrate     # Idempotently adds v0.0.3 tables, columns, triggers & catalogs
-npm run db:verify      # Confirms schema, RBAC, encryption scrubbing & 21 templates
+npm run db:migrate     # Idempotently applies v0.0.3 + v0.0.4 schema, backfills & seed catalogs
+npm run db:verify      # Confirms SDKs, security guards, Form 300A rules, Fee redaction & live MySQL state
 ```
 
 ### 4. Seeded Demo Accounts (Local / Demo Environments)
@@ -188,18 +208,18 @@ Default seeded password in local dev: `safetyalchemist`
 
 ```text
 app/
-  page.tsx                        Public v0.0.3 marketing, 21-form catalog & pricing landing page
+  page.tsx                        Public v0.0.4 marketing, 21-form catalog & pricing landing page
   login/page.tsx                  Unified Single Entry Point SSO & workspace selector
   signup/page.tsx                 3-step consultancy / captive provisioning wizard
   portal/                         Passwordless Member Client Portal & encrypted share links
-  field/                          Mobile/tablet 6-scale Field Inspector PWA & AI Quick Capture
+  field/                          Mobile/tablet 6-scale Field Inspector PWA & Quick Capture
   inspections/[id]/report/        4-mode printable / PDF white-labeled report generator
-  (console)/                      Authenticated Platform (/platform) & Workspace (/today, /team, /forms, ...) routes
-  api/                            Hardened REST mutation endpoints (platform, forms, regulations/live-fetch, ...)
-components/                       Interactive drawers, RBAC ACL builders, taxonomy & form managers
-db/schema.sql                     MySQL 8 DDL (53 tables + 14 immutability & seat triggers)
-lib/                              DB pool, Dual-Plane RBAC evaluator, AES-256-GCM & SSRF security, AI router
-scripts/                          apply-schema.mjs, seed.mjs, migrate-v003.mjs, verify-v003.mjs
+  (console)/                      Authenticated Platform (/platform) & Workspace (/crm, /reports, /members/[id], /regulations, ...)
+  api/                            Hardened REST endpoints (crm, osha, reports, platform, forms, regulations/live-fetch, ...)
+components/                       Interactive drawers, CrmHubManager, MemberDossierClient, ReportsBuilderClient, OshaConnectorsHub
+db/schema.sql                     MySQL 8 DDL (63 tables + 14 immutability & seat triggers)
+lib/                              DB pool + TLS, official AWS/Google/Anthropic/OpenAI SDKs, MFA/TOTP, OSHA connectors, Report engine
+scripts/                          apply-schema.mjs, seed.mjs, migrate-v003.mjs, migrate-v004.mjs, verify-v004.mjs, rotate-keys.mjs
 data/                             forms_master.csv, regulations.csv, v003_jurisdictions/industries/templates.json
 ```
 
@@ -207,6 +227,7 @@ data/                             forms_master.csv, regulations.csv, v003_jurisd
 
 ## Release History
 
+- **`v0.0.4` (2026-11-18)** — Official Cloud/AI/S3 SDK refactor, dedicated `CRM & Accounts` section (`/crm`, `/crm/directory`, `/members/[id]` 360° dossiers) + Pre-Visit Briefings on Field Route & Schedule, per-user & per-engagement Fee vs. Hours-Only visibility, Universal Combinatorial Report Engine (`/reports` with 12 presets & CSV/Multi-Tab Excel exports), and Modular Cal/OSHA & FedOSHA Connectors + Form 300A ITA Write-Submission (`/regulations`, `/api/osha`).
 - **`v0.0.3` (2026-11-10)** — Dual-Plane Least-Privilege RBAC & Unified SSO, Global Cross-Tenant User Directory & `$0` Complimentary Platform-Attached Seats, 56-Jurisdiction OSHA Engine with live `.gov` fetch, 12 Shield & Specialty Industry Lines (32 Sub-Sectors), Customizable Captive "Gems" & 3-Level Hierarchy, Platform/Team Form & Written Policy Builder + 6 New Templates (`GAP-IIPP`, `GAP-HEAT`, `GAP-HAZ`, `LCE-100`, `AUTO-SUP`, `RCA-JOB`), 4 Multi-Audience Report Modes, Gemini 3.1 Pro routing, and security hardening (AES-256-GCM, SSRF, binary uploads, CSV sanitization).
 - **`v0.0.2`** — Loss Control Operating System (`Work Queue`, `Engagements`, `Qualification Staffing`, `Quick Capture`, `Quick Reports`, `Timesheets`), per-need Multi-Cloud AI routing (AWS Bedrock Qwen/Nova & Azure AI), and ElevenLabs Voice STT/TTS.
 - **`v0.0.1`** — Initial multi-tenant EHS platform across 5 surfaces, 15 industry forms (903 questions), MySQL 8 7-year immutability schema, and Next.js 16 architecture.

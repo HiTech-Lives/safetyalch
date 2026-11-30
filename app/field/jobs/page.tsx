@@ -7,6 +7,7 @@ import {
   listEngagements,
   listMembers,
   listTimesheetsAndExpenses,
+  canSessionViewFees,
 } from '@/lib/queries';
 import { guardAccent } from '@/lib/color';
 
@@ -14,12 +15,13 @@ export const dynamic = 'force-dynamic';
 
 export default async function FieldJobsAndTimePage() {
   const s = await getSession();
-  const [tenant, jobs, engagements, members, { timesheets, expenses }] = await Promise.all([
+  const [tenant, jobs, engagements, members, { timesheets, expenses }, { canViewFees }] = await Promise.all([
     getTenant(s),
     listWorkJobs(s),
     listEngagements(s),
     listMembers(s),
     listTimesheetsAndExpenses(s),
+    canSessionViewFees(s),
   ]);
   const accent = tenant.brand_scopes?.app ? guardAccent(tenant.accent) : '#4b2454';
 
@@ -39,6 +41,7 @@ export default async function FieldJobsAndTimePage() {
           expenses={expenses}
           timesheets={timesheets}
           userName={s.user.name}
+          canViewFees={canViewFees}
         />
       </main>
     </div>

@@ -20,6 +20,7 @@ type Props = {
   canManageBrand: boolean;
   canManageTaxonomy: boolean;
   canSeeBilling: boolean;
+  canViewReports?: boolean;
   impersonation: ImpersonationContext | null;
   user: { name: string; email: string; ini: string };
   overdue: number;
@@ -38,6 +39,7 @@ export default function Sidebar({
   canManageBrand,
   canManageTaxonomy,
   canSeeBilling,
+  canViewReports = true,
   impersonation,
   user,
   overdue,
@@ -70,6 +72,7 @@ export default function Sidebar({
     accountItems.push(['/settings/ai', 'AI & Model Routing']);
   }
   if (canSeeBilling) accountItems.push(['/billing', 'Billing & Seats']);
+  accountItems.push(['/settings/security', 'Security, MFA & SOC 2']);
 
   const groups: [string, [string, string][]][] = isPlatformOnly
     ? [
@@ -79,18 +82,27 @@ export default function Sidebar({
             ['/platform', 'Tenants, Operators & ACLs'],
             ['/forms', 'Master Forms & Policies'],
             ['/regulations', '56-State Regulation Engine'],
+            ['/settings/security', 'Security, MFA & SOC 2'],
           ],
         ],
       ]
     : [
         [
+          'CRM & Accounts',
+          [
+            ['/crm', 'CRM & Pre-Visit Briefs'],
+            ['/members', 'Members & Sites (360°)'],
+            ['/crm/directory', 'Contacts, Brokers & Sources'],
+          ],
+        ],
+        [
           'Loss Control & Dispatch',
           [
             ['/work-queue', 'Work Queue'],
-            ['/engagements', 'Engagements & budgets'],
-            ['/assignments', 'Assignments & certs'],
+            ['/engagements', 'Engagements & Hours/Budgets'],
+            ['/assignments', 'Assignments & Certs'],
             ['/observations', 'Observations'],
-            ['/timesheets', 'Timesheets & billing'],
+            ['/timesheets', 'Timesheets & Billing'],
           ],
         ],
         [
@@ -100,15 +112,15 @@ export default function Sidebar({
             ['/schedule', 'Schedule'],
             ['/inspections', 'Inspections & Reports'],
             ['/recommendations', 'Recommendations'],
+            ...(canViewReports ? ([['/reports', 'Reports & Custom Builder']] as [string, string][]) : []),
           ],
         ],
         [
-          'People & Library',
+          'Library & Team',
           [
-            ['/members', 'Members & Sites'],
             ...(canManageTeam ? ([['/team', 'Team & User ACLs']] as [string, string][]) : []),
             ['/forms', 'Forms & Written Policies'],
-            ['/regulations', '56-State Regulations'],
+            ['/regulations', 'CAL/OSHA & FedOSHA Hub'],
           ],
         ],
         ...(accountItems.length ? ([['Workspace Settings', accountItems]] as [string, [string, string][]][]) : []),

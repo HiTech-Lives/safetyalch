@@ -54,8 +54,11 @@ export default function AISettingsManager({
   });
 
   // Cloud Endpoint & Credentials State (raw secrets are NEVER hydrated to browser; inputs start empty!)
-  const [credTab, setCredTab] = useState<'aws_bedrock' | 'elevenlabs' | 'azure_ai' | 'openai_compat'>('aws_bedrock');
+  const [credTab, setCredTab] = useState<'aws_bedrock' | 'elevenlabs' | 'azure_ai' | 'openai_compat' | 'gemini' | 'anthropic'>('aws_bedrock');
   const [awsRegion, setAwsRegion] = useState(initialConfig.awsRegion || 'us-west-2');
+  const [awsAccessKeyId, setAwsAccessKeyId] = useState('');
+  const [awsSecretAccessKey, setAwsSecretAccessKey] = useState('');
+  const [awsSessionToken, setAwsSessionToken] = useState('');
   const [awsBedrockEndpoint, setAwsBedrockEndpoint] = useState(initialConfig.awsBedrockEndpoint || '');
   const [awsBedrockApiKey, setAwsBedrockApiKey] = useState('');
 
@@ -68,6 +71,8 @@ export default function AISettingsManager({
 
   const [openaiBaseUrl, setOpenaiBaseUrl] = useState(initialConfig.openaiBaseUrl || '');
   const [openaiApiKey, setOpenaiApiKey] = useState('');
+  const [geminiApiKey, setGeminiApiKey] = useState('');
+  const [anthropicApiKey, setAnthropicApiKey] = useState('');
   const [clearSecrets, setClearSecrets] = useState<string[]>([]);
 
   const [fallbackToDeterministic, setFallbackToDeterministic] = useState(
@@ -109,7 +114,9 @@ export default function AISettingsManager({
       nextProvider === 'aws_bedrock' ||
       nextProvider === 'elevenlabs' ||
       nextProvider === 'azure_ai' ||
-      nextProvider === 'openai_compat'
+      nextProvider === 'openai_compat' ||
+      nextProvider === 'gemini' ||
+      nextProvider === 'anthropic'
     ) {
       setCredTab(nextProvider);
     }
@@ -181,6 +188,9 @@ export default function AISettingsManager({
         provider: routes.email.provider,
         routes,
         awsRegion,
+        awsAccessKeyId,
+        awsSecretAccessKey,
+        awsSessionToken,
         awsBedrockEndpoint,
         awsBedrockApiKey,
         elevenlabsApiKey,
@@ -191,6 +201,8 @@ export default function AISettingsManager({
         azureModel: routes.email.model,
         openaiBaseUrl,
         openaiApiKey,
+        geminiApiKey,
+        anthropicApiKey,
         clearSecrets,
         textModel: routes.email.model,
         visionModel: routes.vision.model,
@@ -201,10 +213,15 @@ export default function AISettingsManager({
     const data = await res.json();
     setSaving(false);
     if (data.ok) {
+      setAwsAccessKeyId('');
+      setAwsSecretAccessKey('');
+      setAwsSessionToken('');
       setAwsBedrockApiKey('');
       setElevenlabsApiKey('');
       setAzureApiKey('');
       setOpenaiApiKey('');
+      setGeminiApiKey('');
+      setAnthropicApiKey('');
       setClearSecrets([]);
       setStatusMsg('Encrypted AI Credentials & Per-Need Model Routing saved.');
       router.refresh();
@@ -536,9 +553,11 @@ export default function AISettingsManager({
                 {(
                   [
                     ['aws_bedrock', 'AWS Bedrock'],
-                    ['elevenlabs', 'ElevenLabs Voice'],
+                    ['elevenlabs', 'ElevenLabs'],
                     ['azure_ai', 'Azure AI'],
                     ['openai_compat', 'OpenAI / vLLM'],
+                    ['gemini', 'Gemini'],
+                    ['anthropic', 'Anthropic'],
                   ] as const
                 ).map(([tabKey, label]) => (
                   <button
@@ -556,8 +575,7 @@ export default function AISettingsManager({
               {credTab === 'aws_bedrock' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div className="note">
-                    {activeCatalogMeta?.description} Custom endpoints are validated against SSRF private-IP &amp; cloud
-                    metadata ranges.
+                    {activeCatalogMeta?.description} Powered by official <code>@aws-sdk/client-bedrock-runtime</code>. Custom endpoints are validated against SSRF private-IP &amp; cloud metadata ranges.
                   </div>
 
                   <label className="field">
@@ -570,8 +588,66 @@ export default function AISettingsManager({
                     </select>
                   </label>
 
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <label className="field">
+                      <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>AWS Access Key ID</span>
+                        {masked.awsAccessKeyId && canEdit && (
+                          <button type="button" className="btn btn-sm" onClick={() => toggleClearSecret('awsAccessKeyId')}>
+                            {clearSecrets.includes('awsAccessKeyId') ? 'Keep' : 'Clear'}
+                          </button>
+                        )}
+                      </span>
+                      <input
+                        type="password"
+                        className="input mono"
+                        value={awsAccessKeyId}
+                        disabled={!canEdit}
+                        onChange={e => setAwsAccessKeyId(e.target.value)}
+                        placeholder={secretPlaceholder('awsAccessKeyId', 'AKIA... (or .env AWS_ACCESS_KEY_ID)')}
+                      />
+                    </label>
+                    <label className="field">
+                      <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>AWS Secret Access Key</span>
+                        {masked.awsSecretAccessKey && canEdit && (
+                          <button type="button" className="btn btn-sm" onClick={() => toggleClearSecret('awsSecretAccessKey')}>
+                            {clearSecrets.includes('awsSecretAccessKey') ? 'Keep' : 'Clear'}
+                          </button>
+                        )}
+                      </span>
+                      <input
+                        type="password"
+                        className="input mono"
+                        value={awsSecretAccessKey}
+                        disabled={!canEdit}
+                        onChange={e => setAwsSecretAccessKey(e.target.value)}
+                        placeholder={secretPlaceholder('awsSecretAccessKey', 'Uses .env AWS_SECRET_ACCESS_KEY')}
+                      />
+                    </label>
+                  </div>
+
                   <label className="field">
-                    <span>Bedrock OpenAI-Compatible / Mantle Endpoint (HTTPS)</span>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>AWS Session Token (Optional STS / Temporary Credentials)</span>
+                      {masked.awsSessionToken && canEdit && (
+                        <button type="button" className="btn btn-sm" onClick={() => toggleClearSecret('awsSessionToken')}>
+                          {clearSecrets.includes('awsSessionToken') ? 'Keep' : 'Clear'}
+                        </button>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      className="input mono"
+                      value={awsSessionToken}
+                      disabled={!canEdit}
+                      onChange={e => setAwsSessionToken(e.target.value)}
+                      placeholder={secretPlaceholder('awsSessionToken', 'Optional STS session token')}
+                    />
+                  </label>
+
+                  <label className="field">
+                    <span>Bedrock OpenAI-Compatible / Mantle Endpoint (Optional HTTPS)</span>
                     <input
                       type="text"
                       className="input mono"
@@ -719,6 +795,58 @@ export default function AISettingsManager({
                       disabled={!canEdit}
                       onChange={e => setOpenaiApiKey(e.target.value)}
                       placeholder={secretPlaceholder('openaiApiKey', 'sk-...')}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {credTab === 'gemini' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div className="note">
+                    Powered by official <code>@google/genai</code> SDK (Gemini 3.1 Pro Preview &amp; 2.5 Flash).
+                  </div>
+                  <label className="field">
+                    <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Google Gemini API Key</span>
+                      {masked.geminiApiKey && canEdit && (
+                        <button type="button" className="btn btn-sm" onClick={() => toggleClearSecret('geminiApiKey')}>
+                          {clearSecrets.includes('geminiApiKey') ? 'Keep Saved Key' : 'Clear Saved Key'}
+                        </button>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      className="input mono"
+                      value={geminiApiKey}
+                      disabled={!canEdit}
+                      onChange={e => setGeminiApiKey(e.target.value)}
+                      placeholder={secretPlaceholder('geminiApiKey', 'AIza... (Uses .env GEMINI_API_KEY)')}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {credTab === 'anthropic' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div className="note">
+                    Powered by official <code>@anthropic-ai/sdk</code> (Claude 3.5 Haiku &amp; Sonnet).
+                  </div>
+                  <label className="field">
+                    <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Anthropic API Key</span>
+                      {masked.anthropicApiKey && canEdit && (
+                        <button type="button" className="btn btn-sm" onClick={() => toggleClearSecret('anthropicApiKey')}>
+                          {clearSecrets.includes('anthropicApiKey') ? 'Keep Saved Key' : 'Clear Saved Key'}
+                        </button>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      className="input mono"
+                      value={anthropicApiKey}
+                      disabled={!canEdit}
+                      onChange={e => setAnthropicApiKey(e.target.value)}
+                      placeholder={secretPlaceholder('anthropicApiKey', 'sk-ant-... (Uses .env ANTHROPIC_API_KEY)')}
                     />
                   </label>
                 </div>

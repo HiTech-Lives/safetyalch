@@ -115,13 +115,19 @@ export async function POST(req: Request) {
         );
       }
 
+      const feeVal = Math.max(0, Number(body.fee ?? 1850));
+      const budgetedHoursVal = Math.max(
+        0.5,
+        Number(body.budgeted_hours ?? Math.round(Math.max(2, feeVal / 185) * 10) / 10)
+      );
+
       await exec(
         `INSERT INTO work_jobs
           (id, tenant_id, engagement_id, source_id, referral_source_id, member_id, site_id,
            title, carrier_ref, service_type, insured_name, requested_by, site_address,
-           site_contact, contact_phone, contact_email, fee, status, billed, assigned_to,
+           site_contact, contact_phone, contact_email, fee, budgeted_hours, status, billed, assigned_to,
            received_date, due_date, visit_scheduled_date, notes, raw_email_text, visit_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           s.tenantId,
@@ -139,7 +145,8 @@ export async function POST(req: Request) {
           body.site_contact || null,
           body.contact_phone || null,
           body.contact_email || null,
-          Math.max(0, Number(body.fee || 1850)),
+          feeVal,
+          budgetedHoursVal,
           status,
           assignedTo,
           body.received_date || new Date().toISOString().slice(0, 10),

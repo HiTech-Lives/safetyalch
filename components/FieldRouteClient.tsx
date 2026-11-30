@@ -108,7 +108,9 @@ export default function FieldRouteClient({ visits }: { visits: any[] }) {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                   <div>
                     <div className="kicker">Policyholder &amp; Site</div>
-                    <div style={{ fontWeight: 700, fontSize: 16 }}>{v.member}</div>
+                    <div style={{ fontWeight: 700, fontSize: 16 }}>
+                      <Link href={`/members/${v.member_id}`} style={{ color: 'inherit' }}>{v.member} →</Link>
+                    </div>
                     <div style={{ fontSize: 13 }}>{v.site_address || v.site}</div>
                   </div>
                   <div>
@@ -132,6 +134,36 @@ export default function FieldRouteClient({ visits }: { visits: any[] }) {
                 {v.confirm_notes && (
                   <div style={{ fontSize: 12, padding: '8px 12px', background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
                     <strong>Site Contact Note:</strong> {v.confirm_notes}
+                  </div>
+                )}
+
+                {/* Pre-Visit Briefing & Historical Site Context */}
+                {(v.open_recs_count > 0 || v.repeat_recs_count > 0 || (v.pre_visit_briefs && v.pre_visit_briefs.length > 0)) && (
+                  <div style={{ fontSize: 12, padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--line)', borderLeft: '4px solid var(--acc)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <strong>
+                        Pre-Visit Briefing &amp; History
+                        {v.open_recs_count > 0 ? ` · ${v.open_recs_count} open rec(s)` : ''}
+                        {v.repeat_recs_count > 0 ? ` (${v.repeat_recs_count} repeat)` : ''}
+                      </strong>
+                      <Link href={`/members/${v.member_id}`} style={{ fontWeight: 600, fontSize: 11.5 }}>
+                        Open Full Account Dossier →
+                      </Link>
+                    </div>
+                    {(v.pre_visit_briefs || []).map((b: any) => (
+                      <div key={b.id} style={{ paddingTop: 6, borderTop: '1px solid var(--div2)' }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          {b.pin_for_next_visit ? <span className="chip">Pinned Pre-Visit</span> : null}
+                          {b.visibility === 'internal_admin_qc' && <span className="chip danger">Internal Admin/QC</span>}
+                          <strong>{b.subject}</strong>
+                          <span className="muted">({b.author_name} · {String(b.activity_date).slice(0, 10)})</span>
+                          {(b.flags || []).map((fl: string) => (
+                            <span key={fl} className="chip">⚑ {fl}</span>
+                          ))}
+                        </div>
+                        <div style={{ marginTop: 3, whiteSpace: 'pre-wrap' }}>{b.body}</div>
+                      </div>
+                    ))}
                   </div>
                 )}
 

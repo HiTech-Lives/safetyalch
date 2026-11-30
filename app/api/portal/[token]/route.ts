@@ -126,13 +126,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       }
 
       await q(
-        `INSERT INTO stored_files (id, tenant_id, member_id, inspection_id, mime_type, byte_size, disk_path, original_name, uploaded_by_contact)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO stored_files (id, tenant_id, member_id, inspection_id, storage_backend, mime_type, byte_size, disk_path, original_name, uploaded_by_contact)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
         [
           validated.fileId,
           ctx.tenant_id,
           ctx.member_id,
           rec.inspection_id,
+          validated.storageBackend,
           validated.mimeType,
           validated.byteSize,
           validated.diskPath,

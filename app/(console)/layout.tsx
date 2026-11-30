@@ -34,6 +34,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           canManageBrand={false}
           canManageTaxonomy={false}
           canSeeBilling={false}
+          canViewReports={false}
           impersonation={null}
           user={{ name: ps.user.name, email: ps.user.email, ini: initials(ps.user.name) }}
           overdue={0}
@@ -67,6 +68,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         canManageBrand={teamSess.permissions.has('team:brand.manage')}
         canManageTaxonomy={teamSess.permissions.has('team:taxonomy.manage')}
         canSeeBilling={teamSess.permissions.has('team:billing.view')}
+        canViewReports={teamSess.permissions.has('team:reports.view')}
         impersonation={teamSess.impersonation}
         user={{ name: teamSess.user.name, email: teamSess.user.email, ini: initials(teamSess.user.name) }}
         overdue={overdue}

@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -9,11 +10,15 @@ export default function EngagementsManager({
   sources,
   referrals,
   members,
+  canViewFees,
+  canManageBilling = false,
 }: {
   engagements: any[];
   sources: any[];
   referrals: any[];
   members: any[];
+  canViewFees: boolean;
+  canManageBilling?: boolean;
 }) {
   const router = useRouter();
   const [view, setView] = useState<ViewTab>('status');
@@ -29,50 +34,88 @@ export default function EngagementsManager({
   const [memberId, setMemberId] = useState(members[0]?.id || '');
   const [billingModel, setBillingModel] = useState<'drawdown' | 'fixed_deliverable' | 'hourly'>('drawdown');
   const [annualBudget, setAnnualBudget] = useState('90000');
+  const [annualHoursBudget, setAnnualHoursBudget] = useState('480');
+  const [displayMode, setDisplayMode] = useState<'inherit' | 'fees_and_hours' | 'hours_only'>('inherit');
   const [deliverablesTotal, setDeliverablesTotal] = useState('24');
 
-  // Book of business rollups (matches 01:08 in video)
-  const totalInForce = engagements.reduce((s, e) => s + Number(e.annual_budget), 0);
-  const totalBilled = engagements.reduce((s, e) => s + Number(e.billed_amount), 0);
+  // Book of business rollups (Dollar rollups computed ONLY if canViewFees && at least one engagement reveals fees)
+  const feeEngagements = engagements.filter(e => e.can_view_fees && e.annual_budget !== null);
+  const showPortfolioFees = canViewFees && feeEngagements.length > 0;
+  const totalInForce = feeEngagements.reduce((s, e) => s + Number(e.annual_budget || 0), 0);
+  const totalBilled = feeEngagements.reduce((s, e) => s + Number(e.billed_amount || 0), 0);
+  const totalHoursBudget = engagements.reduce((s, e) => s + Number(e.annual_hours_budget || 0), 0);
+  const totalHoursLogged = engagements.reduce((s, e) => s + Number(e.logged_hours || 0), 0);
   const totalDeliv = engagements.reduce((s, e) => s + Number(e.deliverables_total), 0);
   const doneDeliv = engagements.reduce((s, e) => s + Number(e.deliverables_done), 0);
   const delivPct = totalDeliv > 0 ? Math.round((doneDeliv / totalDeliv) * 100) : 0;
-  const unbilledTotal = engagements.reduce((s, e) => s + Number(e.unbilled_delivered_amount || 0), 0);
-  const unbilledPct = totalInForce > 0 ? Math.round((unbilledTotal / totalInForce) * 100) : 0;
+  const unbilledTotal = feeEngagements.reduce((s, e) => s + Number(e.unbilled_delivered_amount || 0), 0);
+  const unbilledHoursTotal = engagements.reduce((s, e) => s + Number(e.unbilled_delivered_hours || 0), 0);
+  const unbilledPct = showPortfolioFees && totalInForce > 0
+    ? Math.round((unbilledTotal / totalInForce) * 100)
+    : totalHoursBudget > 0
+    ? Math.round((totalHoursLogged / totalHoursBudget) * 100)
+    : 0;
   const behindCount = engagements.filter(e => e.status === 'behind').length;
   const quietCount = engagements.filter(e => e.status === 'gone_quiet').length;
 
   function exportCSV() {
-    const headers = [
-      'Engagement ID',
-      'Program Title',
-      'Source',
-      'Source Type',
-      'Referral / Program Manager',
-      'Policyholder',
-      'Billing Model',
-      'Annual Budget',
-      'Spent To Date',
-      'Planned',
-      'Billed',
-      'Deliverables Done/Total',
-      'Status',
-    ];
-    const rows = engagements.map(e => [
-      e.id,
-      `"${(e.title || '').replace(/"/g, '""')}"`,
-      `"${e.source_name || 'Direct'}"`,
-      e.source_type || 'commercial',
-      `"${e.referral_name || ''}"`,
-      `"${e.member_name || ''}"`,
-      e.billing_model,
-      e.annual_budget.toFixed(2),
-      e.spent_to_date.toFixed(2),
-      e.planned_amount.toFixed(2),
-      e.billed_amount.toFixed(2),
-      `${e.deliverables_done}/${e.deliverables_total}`,
-      e.status,
-    ]);
+    const headers = showPortfolioFees
+      ? [
+          'Engagement ID',
+          'Program Title',
+          'Source',
+          'Source Type',
+          'Referral / Program Manager',
+          'Policyholder',
+          'Billing Model',
+          'Annual Hours Budget',
+          'Logged Hours',
+          'Annual Budget ($)',
+          'Spent To Date ($)',
+          'Planned ($)',
+          'Billed ($)',
+          'Deliverables Done/Total',
+          'Status',
+        ]
+      : [
+          'Engagement ID',
+          'Program Title',
+          'Source',
+          'Source Type',
+          'Referral / Program Manager',
+          'Policyholder',
+          'Billing Model',
+          'Annual Hours Budget',
+          'Logged Hours',
+          'Planned Job Hours',
+          'Deliverables Done/Total',
+          'Status',
+        ];
+    const rows = engagements.map(e => {
+      const base = [
+        e.id,
+        e.title || '',
+        e.source_name || 'Direct',
+        e.source_type || 'commercial',
+        e.referral_name || '',
+        e.member_name || '',
+        e.billing_model,
+        Number(e.annual_hours_budget || 0).toFixed(1),
+        Number(e.logged_hours || 0).toFixed(1),
+      ];
+      if (showPortfolioFees) {
+        base.push(
+          e.annual_budget !== null ? Number(e.annual_budget).toFixed(2) : 'HOURS ONLY',
+          e.spent_to_date !== null ? Number(e.spent_to_date).toFixed(2) : 'HOURS ONLY',
+          e.planned_amount !== null ? Number(e.planned_amount).toFixed(2) : 'HOURS ONLY',
+          e.billed_amount !== null ? Number(e.billed_amount).toFixed(2) : 'HOURS ONLY'
+        );
+      } else {
+        base.push(Number(e.planned_hours || 0).toFixed(1));
+      }
+      base.push(`${e.deliverables_done}/${e.deliverables_total}`, e.status);
+      return base.map(v => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`);
+    });
     const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -94,11 +137,22 @@ export default function EngagementsManager({
         referral_source_id: referralId,
         member_id: memberId,
         billing_model: billingModel,
-        annual_budget: Number(annualBudget),
+        annual_budget: canViewFees ? Number(annualBudget) : Number(annualHoursBudget) * 185,
+        annual_hours_budget: Number(annualHoursBudget),
+        display_mode: displayMode,
         deliverables_total: Number(deliverablesTotal),
       }),
     });
     setNewEngModal(false);
+    router.refresh();
+  }
+
+  async function updateEngagementDisplayMode(id: string, nextMode: string) {
+    await fetch('/api/engagements', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'update_display_mode', id, display_mode: nextMode }),
+    });
     router.refresh();
   }
 
@@ -121,12 +175,14 @@ export default function EngagementsManager({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-      {/* Book-of-Business KPIs (Matches 01:08 in Video) */}
+      {/* Book-of-Business KPIs */}
       <div className="kpis" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
         <div className="kpi">
-          <div className="kicker">In Force</div>
+          <div className="kicker">{showPortfolioFees ? 'In Force' : 'Annual Hours Budget'}</div>
           <div className="kpi-num mono" style={{ fontSize: 22 }}>
-            ${totalInForce.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            {showPortfolioFees
+              ? `$${totalInForce.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+              : `${totalHoursBudget.toLocaleString('en-US', { maximumFractionDigits: 1 })} hrs`}
           </div>
           <div className="kpi-sub">{engagements.length} active programs</div>
         </div>
@@ -138,18 +194,24 @@ export default function EngagementsManager({
           </div>
         </div>
         <div className="kpi">
-          <div className="kicker">Delivered, Unbilled</div>
+          <div className="kicker">{showPortfolioFees ? 'Delivered, Unbilled' : 'Hours Utilization'}</div>
           <div className="kpi-num" style={{ color: 'var(--warn)' }}>
             {unbilledPct}%
           </div>
-          <div className="kpi-sub">${unbilledTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} ready to invoice</div>
+          <div className="kpi-sub">
+            {showPortfolioFees
+              ? `$${unbilledTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} ready to invoice`
+              : `${totalHoursLogged.toFixed(1)} logged · ${unbilledHoursTotal.toFixed(1)}h delivered`}
+          </div>
         </div>
         <div className="kpi">
-          <div className="kicker">Billed</div>
+          <div className="kicker">{showPortfolioFees ? 'Billed' : 'Logged Field Hours'}</div>
           <div className="kpi-num mono" style={{ fontSize: 22, color: 'var(--ok)' }}>
-            ${totalBilled.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            {showPortfolioFees
+              ? `$${totalBilled.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+              : `${totalHoursLogged.toFixed(1)} hrs`}
           </div>
-          <div className="kpi-sub">Invoiced to carriers &amp; captives</div>
+          <div className="kpi-sub">{showPortfolioFees ? 'Invoiced to carriers & captives' : 'Approved & submitted timesheets'}</div>
         </div>
         <div className="kpi">
           <div className="kicker">Behind / Gone Quiet</div>
@@ -160,7 +222,7 @@ export default function EngagementsManager({
         </div>
       </div>
 
-      {/* Featured Program Draw-Down Budget Card (Matches 05:41 in Video) */}
+      {/* Featured Program Draw-Down Card */}
       {selectedEng && (
         <div className="card" style={{ border: '2px solid var(--ink)' }}>
           <div className="card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
@@ -173,7 +235,20 @@ export default function EngagementsManager({
                 {selectedEng.title}
               </span>
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {canManageBilling && canViewFees && (
+                <select
+                  className="select"
+                  value={selectedEng.display_mode || 'inherit'}
+                  onChange={e => updateEngagementDisplayMode(selectedEng.id, e.target.value)}
+                  style={{ height: 30, fontSize: 11.5, width: 'auto' }}
+                  title="Engagement Fee Visibility Override"
+                >
+                  <option value="inherit">Visibility: Workspace Policy</option>
+                  <option value="fees_and_hours">Visibility: Show Fees &amp; Hours</option>
+                  <option value="hours_only">Visibility: Hours Only</option>
+                </select>
+              )}
               <button type="button" className="btn btn-sm" onClick={() => setLogModalEng(selectedEng)}>
                 Log activity
               </button>
@@ -185,106 +260,170 @@ export default function EngagementsManager({
 
           <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {(() => {
-              const budget = Number(selectedEng.annual_budget || 90000);
-              const spent = Number(selectedEng.spent_to_date || 0);
-              const planned = Number(selectedEng.planned_amount || 0);
-              const left = Math.max(0, budget - spent - planned);
-              const spentPct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
-              const plannedPct = budget > 0 ? Math.round((planned / budget) * 100) : 0;
+              const showEngFees = selectedEng.can_view_fees && selectedEng.annual_budget !== null;
+              if (showEngFees) {
+                const budget = Number(selectedEng.annual_budget || 90000);
+                const spent = Number(selectedEng.spent_to_date || 0);
+                const planned = Number(selectedEng.planned_amount || 0);
+                const left = Math.max(0, budget - spent - planned);
+                const spentPct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
+                const plannedPct = budget > 0 ? Math.round((planned / budget) * 100) : 0;
+                return (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+                      <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
+                        <div className="kicker">Annual Budget ({Number(selectedEng.annual_hours_budget || 0).toFixed(0)}h)</div>
+                        <div className="mono" style={{ fontSize: 20, fontWeight: 700 }}>
+                          ${budget.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                      <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
+                        <div className="kicker">Spent To Date ({Number(selectedEng.logged_hours || 0).toFixed(1)}h logged)</div>
+                        <div className="mono" style={{ fontSize: 20, fontWeight: 700, color: 'var(--ok)' }}>
+                          ${spent.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                      <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
+                        <div className="kicker">Planned</div>
+                        <div className="mono" style={{ fontSize: 20, fontWeight: 700, color: 'var(--warn)' }}>
+                          ${planned.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                      <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
+                        <div className="kicker">Projected Left</div>
+                        <div className="mono" style={{ fontSize: 20, fontWeight: 700 }}>
+                          ${left.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }} className="mono">
+                        <span>
+                          Spent {spentPct}% · Planned {plannedPct}% · Projected Left {Math.max(0, 100 - spentPct - plannedPct)}%
+                        </span>
+                        <span>Term: {selectedEng.start_date} → {selectedEng.end_date}</span>
+                      </div>
+                      <div style={{ height: 12, background: 'var(--line)', display: 'flex', overflow: 'hidden', borderRadius: 2 }}>
+                        <div style={{ width: `${Math.min(100, spentPct)}%`, background: 'var(--ok)' }} title="Spent to date" />
+                        <div style={{ width: `${Math.min(100 - spentPct, plannedPct)}%`, background: 'var(--warn)' }} title="Planned" />
+                      </div>
+                    </div>
+                  </>
+                );
+              }
+
+              const hrsBudget = Number(selectedEng.annual_hours_budget || 100);
+              const hrsLogged = Number(selectedEng.logged_hours || 0);
+              const hrsPlanned = Number(selectedEng.planned_hours || 0);
+              const hrsLeft = Math.max(0, hrsBudget - hrsLogged);
+              const loggedPct = hrsBudget > 0 ? Math.round((hrsLogged / hrsBudget) * 100) : 0;
+              const plannedPct = hrsBudget > 0 ? Math.round((Math.max(0, hrsPlanned - hrsLogged) / hrsBudget) * 100) : 0;
+
               return (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
                     <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
-                      <div className="kicker">Annual Budget</div>
+                      <div className="kicker">Annual Hours Budget</div>
                       <div className="mono" style={{ fontSize: 20, fontWeight: 700 }}>
-                        ${budget.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {hrsBudget.toFixed(1)} hrs
                       </div>
                     </div>
                     <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
-                      <div className="kicker">Spent To Date</div>
+                      <div className="kicker">Logged Field Hours</div>
                       <div className="mono" style={{ fontSize: 20, fontWeight: 700, color: 'var(--ok)' }}>
-                        ${spent.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {hrsLogged.toFixed(1)} hrs
                       </div>
                     </div>
                     <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
-                      <div className="kicker">Planned</div>
+                      <div className="kicker">Assigned Job Hours</div>
                       <div className="mono" style={{ fontSize: 20, fontWeight: 700, color: 'var(--warn)' }}>
-                        ${planned.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {hrsPlanned.toFixed(1)} hrs
                       </div>
                     </div>
                     <div style={{ padding: 12, background: 'var(--bg-soft)', border: '1px solid var(--line)' }}>
-                      <div className="kicker">Projected Left</div>
+                      <div className="kicker">Hours Remaining</div>
                       <div className="mono" style={{ fontSize: 20, fontWeight: 700 }}>
-                        ${left.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {hrsLeft.toFixed(1)} hrs
                       </div>
                     </div>
                   </div>
 
-                  {/* Pacing Bar */}
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }} className="mono">
                       <span>
-                        Spent {spentPct}% · Planned {plannedPct}% · Projected Left {Math.max(0, 100 - spentPct - plannedPct)}%
+                        Logged {loggedPct}% · Scheduled Remaining {plannedPct}% · Hours-Only Mode Active
                       </span>
-                      <span>79% of contract term elapsed ({selectedEng.start_date} → {selectedEng.end_date})</span>
+                      <span>Term: {selectedEng.start_date} → {selectedEng.end_date}</span>
                     </div>
                     <div style={{ height: 12, background: 'var(--line)', display: 'flex', overflow: 'hidden', borderRadius: 2 }}>
-                      <div style={{ width: `${Math.min(100, spentPct)}%`, background: 'var(--ok)' }} title="Spent to date" />
-                      <div style={{ width: `${Math.min(100 - spentPct, plannedPct)}%`, background: 'var(--warn)' }} title="Planned" />
+                      <div style={{ width: `${Math.min(100, loggedPct)}%`, background: 'var(--ok)' }} title="Logged hours" />
+                      <div style={{ width: `${Math.min(100 - loggedPct, plannedPct)}%`, background: 'var(--warn)' }} title="Planned hours" />
                     </div>
                   </div>
-
-                  {/* Service Plan Table (Matches 05:45 in Video) */}
-                  {selectedEng.service_lines?.length > 0 && (
-                    <div>
-                      <div className="kicker" style={{ marginBottom: 8 }}>
-                        Program Service Plan &amp; Draw-Down Breakdown
-                      </div>
-                      <div className="table-wrap">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>Service / Work Type</th>
-                              <th>Done / Planned</th>
-                              <th>Each</th>
-                              <th>Planned ($)</th>
-                              <th>Spent ($)</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {selectedEng.service_lines.map((line: any) => (
-                              <tr key={line.id}>
-                                <td style={{ fontWeight: 600 }}>{line.service_name}</td>
-                                <td className="mono">
-                                  {line.done_count ?? 0} / {line.planned_count ?? 0}{' '}
-                                  {line.unit_type === 'hourly' ? 'hrs' : line.unit_type === 'fixed_fee' ? 'visits' : ''}
-                                </td>
-                                <td className="mono">
-                                  {line.rate_each
-                                    ? `$${Number(line.rate_each).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
-                                    : '—'}
-                                </td>
-                                <td className="mono">
-                                  ${Number(line.planned_total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                                </td>
-                                <td className="mono" style={{ fontWeight: 600 }}>
-                                  ${Number(line.spent_total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
                 </>
               );
             })()}
+
+            {selectedEng.service_lines?.length > 0 && (
+              <div>
+                <div className="kicker" style={{ marginBottom: 8 }}>
+                  Program Service Plan &amp; Draw-Down Breakdown
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Service / Work Type</th>
+                        <th>Done / Planned</th>
+                        <th>Budgeted Hours</th>
+                        {selectedEng.can_view_fees && <th>Each</th>}
+                        {selectedEng.can_view_fees && <th>Planned ($)</th>}
+                        {selectedEng.can_view_fees && <th>Spent ($)</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedEng.service_lines.map((line: any) => (
+                        <tr key={line.id}>
+                          <td style={{ fontWeight: 600 }}>{line.service_name}</td>
+                          <td className="mono">
+                            {line.done_count ?? 0} / {line.planned_count ?? 0}{' '}
+                            {line.unit_type === 'hourly' ? 'hrs' : line.unit_type === 'fixed_fee' ? 'visits' : ''}
+                          </td>
+                          <td className="mono">{Number(line.budgeted_hours || 0).toFixed(1)} hrs</td>
+                          {selectedEng.can_view_fees && (
+                            <td className="mono">
+                              {line.rate_each
+                                ? `$${Number(line.rate_each).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                                : '—'}
+                            </td>
+                          )}
+                          {selectedEng.can_view_fees && (
+                            <td className="mono">
+                              {line.planned_total !== null
+                                ? `$${Number(line.planned_total).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                                : '—'}
+                            </td>
+                          )}
+                          {selectedEng.can_view_fees && (
+                            <td className="mono" style={{ fontWeight: 600 }}>
+                              {line.spent_total !== null
+                                ? `$${Number(line.spent_total).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                                : '—'}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* Multi-View Engagements Directory (Matches 01:12 - 01:38 in Video) */}
+      {/* Multi-View Engagements Directory */}
       <div className="card">
         <div className="card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -316,9 +455,11 @@ export default function EngagementsManager({
             <button type="button" className="btn btn-sm" onClick={() => window.print()}>
               Export PDF
             </button>
-            <button type="button" className="btn btn-sm btn-acc" onClick={() => setNewEngModal(true)}>
-              + New engagement
-            </button>
+            {canManageBilling && (
+              <button type="button" className="btn btn-sm btn-acc" onClick={() => setNewEngModal(true)}>
+                + New engagement
+              </button>
+            )}
           </div>
         </div>
 
@@ -330,8 +471,8 @@ export default function EngagementsManager({
                 <th>3-Tier Chain (Source → Broker → Policyholder)</th>
                 <th>Model</th>
                 <th>Deliverables</th>
-                <th>Annual Budget</th>
-                <th>Spent / Billed</th>
+                <th>{showPortfolioFees ? 'Annual Budget' : 'Budgeted Hours'}</th>
+                <th>{showPortfolioFees ? 'Spent / Billed' : 'Logged / Planned Hrs'}</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -369,7 +510,14 @@ export default function EngagementsManager({
                         </span>
                       </div>
                       {eng.referral_name && <div className="muted">Broker / PM: {eng.referral_name}</div>}
-                      {eng.member_name && <div className="muted">Policyholder: {eng.member_name}</div>}
+                      {eng.member_name && (
+                        <div className="muted">
+                          Policyholder:{' '}
+                          <Link href={`/members/${eng.member_id}`} onClick={ev => ev.stopPropagation()}>
+                            {eng.member_name}
+                          </Link>
+                        </div>
+                      )}
                     </td>
                     <td className="mono" style={{ fontSize: 11.5 }}>
                       {eng.billing_model}
@@ -378,11 +526,29 @@ export default function EngagementsManager({
                       {eng.deliverables_done} / {eng.deliverables_total}
                     </td>
                     <td className="mono" style={{ fontWeight: 600 }}>
-                      ${eng.annual_budget.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {eng.can_view_fees && eng.annual_budget !== null ? (
+                        <>
+                          <div>${Number(eng.annual_budget).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                          <div className="muted" style={{ fontSize: 11, fontWeight: 400 }}>
+                            {Number(eng.annual_hours_budget || 0).toFixed(1)} hrs
+                          </div>
+                        </>
+                      ) : (
+                        `${Number(eng.annual_hours_budget || 0).toFixed(1)} hrs`
+                      )}
                     </td>
                     <td className="mono" style={{ fontSize: 12 }}>
-                      <div>Spent: ${eng.spent_to_date.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-                      <div className="muted">Billed: ${eng.billed_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                      {eng.can_view_fees && eng.spent_to_date !== null ? (
+                        <>
+                          <div>Spent: ${Number(eng.spent_to_date).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                          <div className="muted">Billed: ${Number(eng.billed_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                        </>
+                      ) : (
+                        <>
+                          <div>Logged: {Number(eng.logged_hours || 0).toFixed(1)} hrs</div>
+                          <div className="muted">Planned: {Number(eng.planned_hours || 0).toFixed(1)} hrs</div>
+                        </>
+                      )}
                     </td>
                     <td>
                       <span
@@ -403,7 +569,7 @@ export default function EngagementsManager({
                           setSelectedEng(eng);
                         }}
                       >
-                        Budget Plan →
+                        {eng.can_view_fees ? 'Budget Plan →' : 'Hours Plan →'}
                       </button>
                     </td>
                   </tr>
@@ -468,7 +634,7 @@ export default function EngagementsManager({
                   ))}
                 </select>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div className="field">
                   <label>Billing Model</label>
                   <select value={billingModel} onChange={e => setBillingModel(e.target.value as any)}>
@@ -478,8 +644,24 @@ export default function EngagementsManager({
                   </select>
                 </div>
                 <div className="field">
-                  <label>Annual Budget ($)</label>
-                  <input type="number" value={annualBudget} onChange={e => setAnnualBudget(e.target.value)} className="mono" />
+                  <label>Display Policy</label>
+                  <select value={displayMode} onChange={e => setDisplayMode(e.target.value as any)}>
+                    <option value="inherit">Follow Workspace Policy</option>
+                    <option value="fees_and_hours">Fees &amp; Hours (Authorized)</option>
+                    <option value="hours_only">Hours Only (Hide Fees Everywhere)</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: canViewFees ? '1fr 1fr 1fr' : '1fr 1fr', gap: 10 }}>
+                {canViewFees && (
+                  <div className="field">
+                    <label>Annual Budget ($)</label>
+                    <input type="number" value={annualBudget} onChange={e => setAnnualBudget(e.target.value)} className="mono" />
+                  </div>
+                )}
+                <div className="field">
+                  <label>Annual Hours Budget</label>
+                  <input type="number" value={annualHoursBudget} onChange={e => setAnnualHoursBudget(e.target.value)} className="mono" />
                 </div>
                 <div className="field">
                   <label>Planned Deliverables</label>
@@ -529,4 +711,3 @@ export default function EngagementsManager({
     </div>
   );
 }
-

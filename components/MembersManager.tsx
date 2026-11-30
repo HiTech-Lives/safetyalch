@@ -352,7 +352,9 @@ export default function MembersManager({
                   marginTop: 3,
                 }}
               >
-                {m.name}
+                <Link href={`/members/${m.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                  {m.name}
+                </Link>
               </div>
             </div>
 
@@ -408,6 +410,9 @@ export default function MembersManager({
                   Manage
                 </button>
               )}
+              <Link href={'/members/' + m.id} className="btn btn-sm btn-acc">
+                360° Dossier →
+              </Link>
               <Link href={'/recommendations?tab=All&member=' + m.id} style={{ fontSize: 12, fontWeight: 600 }}>
                 {m.open} open →
               </Link>
@@ -427,6 +432,9 @@ export default function MembersManager({
                 </div>
                 <h2>{selected.name}</h2>
               </div>
+              <Link href={`/members/${selected.id}`} className="btn btn-sm btn-acc">
+                Open 360° Dossier →
+              </Link>
               <button
                 className="btn"
                 style={{ width: 36, height: 36, padding: 0 }}

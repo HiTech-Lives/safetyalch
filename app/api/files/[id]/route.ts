@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { one, nowSql } from '@/lib/db';
 import { sha256Hex } from '@/lib/security';
+import { readStoredFileBytes } from '@/lib/storage';
 import { getOptionalSession, getOptionalPortalSession, getOptionalPlatformSession } from '@/lib/session';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,22 +14,37 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const url = new URL(req.url);
   const shareRaw = url.searchParams.get('share');
 
+  // If this file belongs to a CRM Note, enforce strict internal/team visibility and never expose to Member Portal
+  let crmNote: { visibility: string } | null = null;
+  if (file.crm_note_id) {
+    crmNote = await one<{ visibility: string }>('SELECT visibility FROM crm_notes WHERE id=? AND tenant_id=?', [
+      file.crm_note_id,
+      file.tenant_id,
+    ]);
+  }
+
   let authorized = false;
 
   // 1. Check if this file is an active tenant's brand logo (safe to render on sign-in, portal & reports)
-  const logoTenant = await one<{ id: string }>('SELECT id FROM tenants WHERE id=? AND logo_key=?', [
-    file.tenant_id,
-    `/api/files/${file.id}`,
-  ]);
-  if (logoTenant) {
-    authorized = true;
+  if (!file.crm_note_id) {
+    const logoTenant = await one<{ id: string }>('SELECT id FROM tenants WHERE id=? AND logo_key=?', [
+      file.tenant_id,
+      `/api/files/${file.id}`,
+    ]);
+    if (logoTenant) {
+      authorized = true;
+    }
   }
 
   // 2. Check Team Workspace Session
   if (!authorized) {
     const teamSess = await getOptionalSession();
     if (teamSess && teamSess.tenantId === file.tenant_id) {
-      authorized = true;
+      if (crmNote && crmNote.visibility === 'internal_admin_qc') {
+        authorized = teamSess.permissions.has('team:crm.internal_notes');
+      } else {
+        authorized = true;
+      }
     }
   }
 
@@ -42,8 +56,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
   }
 
-  // 4. Check Member Portal Session
-  if (!authorized) {
+  // 4. Check Member Portal Session (never permitted for CRM note attachments)
+  if (!authorized && !file.crm_note_id) {
     const portalSess = await getOptionalPortalSession();
     if (
       portalSess &&
@@ -54,8 +68,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
   }
 
-  // 5. Check Expiring External Share Token
-  if (!authorized && shareRaw && shareRaw.length >= 32) {
+  // 5. Check Expiring External Share Token (never permitted for CRM note attachments)
+  if (!authorized && !file.crm_note_id && shareRaw && shareRaw.length >= 32) {
     const share = await one<any>(
       `SELECT * FROM report_share_links
         WHERE token_hash=? AND tenant_id=? AND revoked_at IS NULL AND expires_at > ?`,
@@ -75,16 +89,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     return NextResponse.json({ error: 'Authentication required to view this private file.' }, { status: 403 });
   }
 
-  // Prevent path traversal outside .storage/uploads
-  const storageRoot = path.resolve(process.cwd(), '.storage', 'uploads');
-  const absPath = path.resolve(process.cwd(), file.disk_path);
-  if (!absPath.startsWith(storageRoot)) {
-    return NextResponse.json({ error: 'Invalid storage path.' }, { status: 400 });
-  }
-
   try {
-    const bytes = await fs.readFile(absPath);
-    return new NextResponse(bytes, {
+    const bytes = await readStoredFileBytes(file);
+    return new NextResponse(new Uint8Array(bytes), {
       status: 200,
       headers: {
         'Content-Type': file.mime_type || 'application/octet-stream',
@@ -94,8 +101,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         'X-Content-Type-Options': 'nosniff',
       },
     });
-  } catch {
-    return NextResponse.json({ error: 'Stored file missing on disk.' }, { status: 404 });
+  } catch (err: any) {
+    if (err?.message === 'Invalid storage path.') {
+      return NextResponse.json({ error: 'Invalid storage path.' }, { status: 400 });
+    }
+    return NextResponse.json({ error: 'Stored file missing on backend storage.' }, { status: 404 });
   }
 }
-

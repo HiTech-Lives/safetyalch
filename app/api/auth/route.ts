@@ -10,9 +10,14 @@ import {
   generateOpaqueToken,
   sha256Hex,
   verifySameOrigin,
-  checkRateLimit,
+  checkDbRateLimit,
+  isDbBucketLocked,
+  resetDbRateLimit,
+  decryptSecret,
+  validatePasswordStrength,
   getClientIp,
 } from '@/lib/security';
+import { verifyTotpToken, consumeRecoveryCode } from '@/lib/mfa';
 import {
   TEAM_SESSION_COOKIE,
   PLATFORM_SESSION_COOKIE,
@@ -73,8 +78,86 @@ export async function POST(req: Request) {
     jar.delete('demo_role');
   };
 
+  async function issueSessionAndRespond(opts: {
+    platRow: any | null;
+    platVerified: boolean;
+    verifiedTenantUsers: any[];
+    requestedTenantId: string | null;
+    preferPlatform: boolean;
+    nextRaw: unknown;
+  }) {
+    clearLegacyCookies();
+    jar.delete(IMPERSONATION_COOKIE);
+
+    if (opts.platVerified && opts.platRow) {
+      const rawPlat = generateOpaqueToken();
+      await q(
+        `INSERT INTO platform_sessions (id, platform_user_id, token_hash, ip_address, user_agent, expires_at)
+         VALUES (?,?,?,?,?,?)`,
+        [randomUUID(), opts.platRow.id, sha256Hex(rawPlat), ip, ua, nowSql(PLAT_MAX_AGE * 1000)]
+      );
+      jar.set(PLATFORM_SESSION_COOKIE, rawPlat, sessionCookieOptions(PLAT_MAX_AGE));
+      await platformAudit(opts.platRow.id, 'platform.login', null, 'platform_user', opts.platRow.id, {
+        email: opts.platRow.email,
+      });
+    } else {
+      jar.delete(PLATFORM_SESSION_COOKIE);
+    }
+
+    const safeNext =
+      typeof opts.nextRaw === 'string' && opts.nextRaw.startsWith('/') && !opts.nextRaw.startsWith('//')
+        ? opts.nextRaw
+        : null;
+
+    const enterPlatformDirectly =
+      opts.platVerified && (opts.preferPlatform || safeNext === '/platform' || opts.verifiedTenantUsers.length === 0);
+
+    let chosenUser: any = null;
+    if (opts.verifiedTenantUsers.length > 0 && !enterPlatformDirectly) {
+      chosenUser =
+        (opts.requestedTenantId && opts.verifiedTenantUsers.find(u => u.tenant_id === opts.requestedTenantId)) ||
+        opts.verifiedTenantUsers[0];
+      const rawTeam = generateOpaqueToken();
+      await q(
+        `INSERT INTO user_sessions (id, tenant_id, user_id, token_hash, ip_address, user_agent, expires_at)
+         VALUES (?,?,?,?,?,?,?)`,
+        [randomUUID(), chosenUser.tenant_id, chosenUser.id, sha256Hex(rawTeam), ip, ua, nowSql(TEAM_MAX_AGE * 1000)]
+      );
+      jar.set(TEAM_SESSION_COOKIE, rawTeam, sessionCookieOptions(TEAM_MAX_AGE));
+      await audit(chosenUser.tenant_id, chosenUser.id, 'user.login', 'user', chosenUser.id, { email: chosenUser.email });
+    } else {
+      jar.delete(TEAM_SESSION_COOKIE);
+    }
+
+    let redirectTo = '/today';
+    if (enterPlatformDirectly) {
+      redirectTo = '/platform';
+    } else if (safeNext) {
+      redirectTo = safeNext;
+    }
+
+    return NextResponse.json({
+      ok: true,
+      redirectTo,
+      workspaces: {
+        platform: opts.platVerified && opts.platRow
+          ? { id: opts.platRow.id, name: opts.platRow.name, role: opts.platRow.role }
+          : null,
+        tenants: opts.verifiedTenantUsers.map(u => ({
+          tenantId: u.tenant_id,
+          tenantName: u.tenant_name,
+          role: u.role,
+          accent: u.tenant_accent,
+        })),
+      },
+      user: chosenUser
+        ? { id: chosenUser.id, name: chosenUser.name, role: chosenUser.role, tenantId: chosenUser.tenant_id }
+        : { id: opts.platRow.id, name: opts.platRow.name, role: opts.platRow.role, tenantId: null },
+    });
+  }
+
   if (action === 'sso_lookup') {
-    const rl = checkRateLimit(`sso:${ip}`, 30, 5 * 60 * 1000);
+    const rl = await checkDbRateLimit(`sso:${ip}`, 30, 5 * 60);
     if (!rl.allowed) {
       return NextResponse.json({ error: `Too many requests. Retry in ${rl.retryAfterSec}s.` }, { status: 429 });
     }
@@ -104,7 +187,7 @@ export async function POST(req: Request) {
   }
 
   if (action === 'login') {
-    const rl = checkRateLimit(`login:${ip}`, 15, 5 * 60 * 1000);
+    const rl = await checkDbRateLimit(`login:ip:${ip}`, 20, 5 * 60);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: `Too many sign-in attempts. Please wait ${rl.retryAfterSec} seconds.` },
@@ -119,6 +202,14 @@ export async function POST(req: Request) {
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
+    }
+
+    const acctLock = await isDbBucketLocked(`login:acct:${email}`);
+    if (acctLock.locked) {
+      return NextResponse.json(
+        { error: `Account temporarily locked after repeated failures. Retry in ${acctLock.retryAfterSec}s.` },
+        { status: 429 }
+      );
     }
 
     const [platRow, tenantUsers] = await Promise.all([
@@ -137,74 +228,142 @@ export async function POST(req: Request) {
     const verifiedTenantUsers = tenantUsers.filter(u => verifyPassword(password, u.password_hash));
 
     if (!platVerified && verifiedTenantUsers.length === 0) {
+      const failState = await checkDbRateLimit(`login:acct:${email}`, 8, 15 * 60, 15 * 60);
+      if (failState.locked) {
+        return NextResponse.json(
+          { error: `Account temporarily locked after too many failed attempts. Retry in ${failState.retryAfterSec}s.` },
+          { status: 429 }
+        );
+      }
       const hint = isDemoModeEnabled() ? ' (Demo password: safetyalchemist)' : '';
       return NextResponse.json({ error: `Invalid email or password.${hint}` }, { status: 401 });
     }
 
-    clearLegacyCookies();
-    jar.delete(IMPERSONATION_COOKIE);
+    await resetDbRateLimit(`login:acct:${email}`);
 
-    if (platVerified && platRow) {
-      const rawPlat = generateOpaqueToken();
+    const mfaEnabled =
+      Boolean(platVerified && platRow?.mfa_enabled && platRow?.mfa_totp_secret_enc) ||
+      verifiedTenantUsers.some(u => u.mfa_enabled && u.mfa_totp_secret_enc);
+
+    if (mfaEnabled) {
+      const rawChallenge = generateOpaqueToken();
       await q(
-        `INSERT INTO platform_sessions (id, platform_user_id, token_hash, ip_address, user_agent, expires_at)
-         VALUES (?,?,?,?,?,?)`,
-        [randomUUID(), platRow.id, sha256Hex(rawPlat), ip, ua, nowSql(PLAT_MAX_AGE * 1000)]
+        `INSERT INTO mfa_login_challenges
+          (id, challenge_token_hash, email, platform_user_id, requested_tenant_id, prefer_platform, next_path, ip_address, user_agent, expires_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        [
+          randomUUID(),
+          sha256Hex(rawChallenge),
+          email,
+          platVerified && platRow ? platRow.id : null,
+          requestedTenantId,
+          preferPlatform ? 1 : 0,
+          typeof body.next === 'string' && body.next.startsWith('/') && !body.next.startsWith('//') ? body.next : null,
+          ip,
+          ua,
+          nowSql(5 * 60 * 1000),
+        ]
       );
-      jar.set(PLATFORM_SESSION_COOKIE, rawPlat, sessionCookieOptions(PLAT_MAX_AGE));
-      await platformAudit(platRow.id, 'platform.login', null, 'platform_user', platRow.id, { email: platRow.email });
-    } else {
-      jar.delete(PLATFORM_SESSION_COOKIE);
+      return NextResponse.json({
+        ok: true,
+        mfaRequired: true,
+        challengeToken: rawChallenge,
+        email,
+      });
     }
 
-    const safeNext =
-      typeof body.next === 'string' && body.next.startsWith('/') && !body.next.startsWith('//')
-        ? body.next
-        : null;
+    return issueSessionAndRespond({
+      platRow,
+      platVerified,
+      verifiedTenantUsers,
+      requestedTenantId,
+      preferPlatform,
+      nextRaw: body.next,
+    });
+  }
 
-    const enterPlatformDirectly = platVerified && (preferPlatform || safeNext === '/platform' || verifiedTenantUsers.length === 0);
-
-    let chosenUser: any = null;
-    if (verifiedTenantUsers.length > 0 && !enterPlatformDirectly) {
-      chosenUser =
-        (requestedTenantId && verifiedTenantUsers.find(u => u.tenant_id === requestedTenantId)) ||
-        verifiedTenantUsers[0];
-      const rawTeam = generateOpaqueToken();
-      await q(
-        `INSERT INTO user_sessions (id, tenant_id, user_id, token_hash, ip_address, user_agent, expires_at)
-         VALUES (?,?,?,?,?,?,?)`,
-        [randomUUID(), chosenUser.tenant_id, chosenUser.id, sha256Hex(rawTeam), ip, ua, nowSql(TEAM_MAX_AGE * 1000)]
-      );
-      jar.set(TEAM_SESSION_COOKIE, rawTeam, sessionCookieOptions(TEAM_MAX_AGE));
-      await audit(chosenUser.tenant_id, chosenUser.id, 'user.login', 'user', chosenUser.id, { email: chosenUser.email });
-    } else {
-      jar.delete(TEAM_SESSION_COOKIE);
+  if (action === 'verify_mfa_login') {
+    const rl = await checkDbRateLimit(`mfa:ip:${ip}`, 15, 5 * 60);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: `Too many MFA attempts. Wait ${rl.retryAfterSec}s.` }, { status: 429 });
     }
 
-    let redirectTo = '/today';
-    if (enterPlatformDirectly) {
-      redirectTo = '/platform';
-    } else if (safeNext) {
-      redirectTo = safeNext;
+    const challengeToken = String(body.challengeToken || '');
+    const code = String(body.code || '').trim();
+    if (!challengeToken || !code) {
+      return NextResponse.json({ error: 'MFA challenge token and verification code are required.' }, { status: 400 });
     }
 
-    return NextResponse.json({
-      ok: true,
-      redirectTo,
-      workspaces: {
-        platform: platVerified
-          ? { id: platRow.id, name: platRow.name, role: platRow.role }
-          : null,
-        tenants: verifiedTenantUsers.map(u => ({
-          tenantId: u.tenant_id,
-          tenantName: u.tenant_name,
-          role: u.role,
-          accent: u.tenant_accent,
-        })),
-      },
-      user: chosenUser
-        ? { id: chosenUser.id, name: chosenUser.name, role: chosenUser.role, tenantId: chosenUser.tenant_id }
-        : { id: platRow.id, name: platRow.name, role: platRow.role, tenantId: null },
+    const tokenHash = sha256Hex(challengeToken);
+    const challenge = await one<any>(
+      'SELECT * FROM mfa_login_challenges WHERE challenge_token_hash=? AND consumed_at IS NULL AND expires_at > ? LIMIT 1',
+      [tokenHash, nowSql()]
+    );
+    if (!challenge || Number(challenge.attempts || 0) >= 5) {
+      return NextResponse.json({ error: 'MFA challenge expired or locked. Please sign in again.' }, { status: 401 });
+    }
+
+    await q('UPDATE mfa_login_challenges SET attempts = attempts + 1 WHERE id=?', [challenge.id]);
+
+    const [platRow, tenantUsers] = await Promise.all([
+      challenge.platform_user_id
+        ? one<any>("SELECT * FROM platform_users WHERE id=? AND status='active' LIMIT 1", [challenge.platform_user_id])
+        : Promise.resolve(null),
+      q<any>(
+        `SELECT u.*, t.name AS tenant_name, t.accent AS tenant_accent
+           FROM users u
+           JOIN tenants t ON t.id = u.tenant_id
+          WHERE LOWER(u.email)=? AND u.status='active' AND t.status <> 'suspended'
+          ORDER BY t.name`,
+        [challenge.email]
+      ),
+    ]);
+
+    const mfaHolders: { table: 'platform_users' | 'users'; row: any }[] = [];
+    if (platRow?.mfa_enabled && platRow?.mfa_totp_secret_enc) {
+      mfaHolders.push({ table: 'platform_users', row: platRow });
+    }
+    for (const u of tenantUsers) {
+      if (u.mfa_enabled && u.mfa_totp_secret_enc) {
+        mfaHolders.push({ table: 'users', row: u });
+      }
+    }
+
+    let validMfa = false;
+    for (const holder of mfaHolders) {
+      const secret = decryptSecret(holder.row.mfa_totp_secret_enc);
+      if (secret && verifyTotpToken(secret, code)) {
+        validMfa = true;
+        break;
+      }
+      const parsedHashes =
+        typeof holder.row.mfa_recovery_hashes_json === 'string'
+          ? JSON.parse(holder.row.mfa_recovery_hashes_json || '[]')
+          : holder.row.mfa_recovery_hashes_json;
+      const recRes = consumeRecoveryCode(code, parsedHashes);
+      if (recRes.matched) {
+        validMfa = true;
+        await q(`UPDATE \`${holder.table}\` SET mfa_recovery_hashes_json=? WHERE id=?`, [
+          JSON.stringify(recRes.remainingHashes),
+          holder.row.id,
+        ]);
+        break;
+      }
+    }
+
+    if (!validMfa) {
+      return NextResponse.json({ error: 'Invalid authenticator or recovery code.' }, { status: 401 });
+    }
+
+    await q('UPDATE mfa_login_challenges SET consumed_at=? WHERE id=?', [nowSql(), challenge.id]);
+
+    return issueSessionAndRespond({
+      platRow,
+      platVerified: Boolean(platRow),
+      verifiedTenantUsers: tenantUsers,
+      requestedTenantId: challenge.requested_tenant_id,
+      preferPlatform: Boolean(challenge.prefer_platform),
+      nextRaw: challenge.next_path,
     });
   }
 
@@ -328,7 +487,7 @@ export async function POST(req: Request) {
   }
 
   if (action === 'signup') {
-    const rl = checkRateLimit(`signup:${ip}`, 5, 15 * 60 * 1000);
+    const rl = await checkDbRateLimit(`signup:${ip}`, 5, 15 * 60);
     if (!rl.allowed) {
       return NextResponse.json({ error: `Too many signup attempts. Retry in ${rl.retryAfterSec}s.` }, { status: 429 });
     }
@@ -353,9 +512,14 @@ export async function POST(req: Request) {
     const firstContactName = String(body.firstContactName || '').trim();
     const firstContactEmail = String(body.firstContactEmail || '').trim().toLowerCase();
 
-    if (!orgName || !ownerName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || password.length < 10) {
+    const pwCheck = validatePasswordStrength(password);
+    if (!orgName || !ownerName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !pwCheck.ok) {
       return NextResponse.json(
-        { error: 'Organization name, owner name, valid email, and a password of at least 10 characters are required.' },
+        {
+          error: !pwCheck.ok
+            ? pwCheck.error
+            : 'Organization name, owner name, and valid email are required.',
+        },
         { status: 400 }
       );
     }
@@ -447,7 +611,7 @@ export async function POST(req: Request) {
   }
 
   if (action === 'request_magic_link') {
-    const rl = checkRateLimit(`magic:${ip}`, 6, 10 * 60 * 1000);
+    const rl = await checkDbRateLimit(`magic:${ip}`, 6, 10 * 60);
     if (!rl.allowed) {
       return NextResponse.json({ error: `Too many requests. Please wait ${rl.retryAfterSec}s.` }, { status: 429 });
     }

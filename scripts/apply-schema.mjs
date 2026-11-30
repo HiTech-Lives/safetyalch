@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import mysql from 'mysql2/promise';
 
 const TABLES = [
+  'mfa_login_challenges','auth_rate_limits',
+  'crm_note_attachments','crm_notes','crm_note_flags','saved_reports',
+  'osha_300a_submissions','osha_establishment_violations','osha_establishment_inspections','osha_sync_runs',
   'timesheet_entries','timesheets','expenses','quick_reports','observations','user_time_away','user_certifications',
   'work_jobs','engagement_service_lines','engagements','referral_sources','sources',
   'audit_log','magic_links','report_share_links','stored_files','photos','rec_events','recommendations','answers','inspections',

@@ -1,4 +1,4 @@
--- The Safety Alchemist · MySQL 8 schema (v0.0.3)
+-- The Safety Alchemist · MySQL 8 schema (v0.0.4)
 -- Statements are separated by "-- @@" lines so scripts/apply-schema.mjs can run triggers without DELIMITER.
 
 CREATE TABLE tenants (
@@ -14,6 +14,11 @@ CREATE TABLE tenants (
   ai_credentials_enc TEXT NULL,
   sso_config_json JSON NULL,
   group_label VARCHAR(60) NOT NULL DEFAULT 'Portfolio Groups',
+  fee_visibility_mode ENUM('acl_per_user','hours_only_non_owners') NOT NULL DEFAULT 'acl_per_user',
+  osha_config_json JSON NULL,
+  osha_credentials_enc TEXT NULL,
+  require_admin_mfa TINYINT(1) NOT NULL DEFAULT 0,
+  session_idle_timeout_minutes INT NOT NULL DEFAULT 480,
   seats_purchased INT NOT NULL DEFAULT 1,
   plan VARCHAR(40) NOT NULL DEFAULT 'professional',
   status ENUM('active','trial','suspended') NOT NULL DEFAULT 'active',
@@ -28,6 +33,9 @@ CREATE TABLE platform_users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('platform_super_admin','platform_ops_admin','platform_compliance_editor','platform_support_viewer') NOT NULL,
   status ENUM('active','invited','suspended') NOT NULL DEFAULT 'active',
+  mfa_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  mfa_totp_secret_enc TEXT NULL,
+  mfa_recovery_hashes_json JSON NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- @@
@@ -82,6 +90,9 @@ CREATE TABLE users (
   supervisor_id VARCHAR(36) NULL,
   is_platform_admin TINYINT(1) NOT NULL DEFAULT 0,
   is_complimentary_seat TINYINT(1) NOT NULL DEFAULT 0,
+  mfa_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  mfa_totp_secret_enc TEXT NULL,
+  mfa_recovery_hashes_json JSON NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_user_email (tenant_id, email),
   FOREIGN KEY (tenant_id) REFERENCES tenants(id),
@@ -280,6 +291,9 @@ CREATE TABLE member_contacts (
   member_id VARCHAR(36) NOT NULL,
   name VARCHAR(160) NOT NULL,
   email VARCHAR(190) NOT NULL,
+  phone VARCHAR(60) NULL,
+  title VARCHAR(120) NULL,
+  tags_json JSON NULL,
   is_primary TINYINT(1) NOT NULL DEFAULT 0,
   FOREIGN KEY (member_id) REFERENCES members(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -401,6 +415,9 @@ CREATE TABLE regulations (
   notes TEXT NULL,
   last_live_checked_at DATETIME NULL,
   live_http_status INT NULL,
+  content_sha256 CHAR(64) NULL,
+  pending_update_text MEDIUMTEXT NULL,
+  pending_detected_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_reg_lookup (jurisdiction, topic),
   FOREIGN KEY (tenant_id) REFERENCES tenants(id)
@@ -623,6 +640,8 @@ CREATE TABLE stored_files (
   member_id VARCHAR(36) NULL,
   inspection_id VARCHAR(20) NULL,
   quick_report_id VARCHAR(36) NULL,
+  crm_note_id VARCHAR(36) NULL,
+  storage_backend ENUM('local','s3') NOT NULL DEFAULT 'local',
   mime_type VARCHAR(80) NOT NULL,
   byte_size INT NOT NULL,
   disk_path VARCHAR(255) NOT NULL,
@@ -715,6 +734,8 @@ CREATE TABLE engagements (
   title VARCHAR(220) NOT NULL,
   billing_model ENUM('drawdown','fixed_deliverable','hourly') NOT NULL DEFAULT 'drawdown',
   annual_budget DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  annual_hours_budget DECIMAL(10,2) NULL,
+  display_mode ENUM('inherit','fees_and_hours','hours_only') NOT NULL DEFAULT 'inherit',
   spent_to_date DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   planned_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   billed_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
@@ -739,6 +760,7 @@ CREATE TABLE engagement_service_lines (
   unit_type ENUM('fixed_fee','hourly','expense','unplanned') NOT NULL DEFAULT 'fixed_fee',
   planned_count DECIMAL(8,2) NULL,
   done_count DECIMAL(8,2) NULL,
+  budgeted_hours DECIMAL(8,2) NULL,
   rate_each DECIMAL(10,2) NULL,
   planned_total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   spent_total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
@@ -764,6 +786,7 @@ CREATE TABLE work_jobs (
   contact_phone VARCHAR(60) NULL,
   contact_email VARCHAR(190) NULL,
   fee DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  budgeted_hours DECIMAL(8,2) NULL,
   status ENUM('received','scheduled','visit_done','client_submitted','in_qc','delivered') NOT NULL DEFAULT 'received',
   billed TINYINT(1) NOT NULL DEFAULT 0,
   billed_at DATETIME NULL,
@@ -919,4 +942,204 @@ CREATE TABLE timesheet_entries (
   FOREIGN KEY (timesheet_id) REFERENCES timesheets(id),
   FOREIGN KEY (member_id) REFERENCES members(id),
   FOREIGN KEY (site_id) REFERENCES sites(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE crm_note_flags (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  code VARCHAR(40) NOT NULL,
+  label VARCHAR(120) NOT NULL,
+  color CHAR(7) NOT NULL DEFAULT '#4b2454',
+  is_pre_visit_alert TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 10,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_cnf_code (tenant_id, code),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE crm_notes (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  member_id VARCHAR(36) NOT NULL,
+  site_id VARCHAR(36) NULL,
+  visit_id VARCHAR(36) NULL,
+  job_id VARCHAR(36) NULL,
+  inspection_id VARCHAR(20) NULL,
+  parent_note_id VARCHAR(36) NULL,
+  author_user_id VARCHAR(36) NOT NULL,
+  department VARCHAR(80) NOT NULL DEFAULT 'Risk Management',
+  category ENUM('pre_visit_brief','site_access_gate','phone_call','email','physical_visit','virtual_meeting','qc_coaching','risk_alert','underwriting','broker_touchpoint','historical_log') NOT NULL DEFAULT 'pre_visit_brief',
+  visibility ENUM('field_and_office','internal_admin_qc') NOT NULL DEFAULT 'field_and_office',
+  subject VARCHAR(220) NOT NULL,
+  body TEXT NOT NULL,
+  flags_json JSON NULL,
+  pin_for_next_visit TINYINT(1) NOT NULL DEFAULT 0,
+  activity_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  follow_up_due_on DATE NULL,
+  follow_up_completed_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_crm_member_date (tenant_id, member_id, activity_date),
+  KEY idx_crm_site (tenant_id, site_id),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (member_id) REFERENCES members(id),
+  FOREIGN KEY (site_id) REFERENCES sites(id),
+  FOREIGN KEY (author_user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE crm_note_attachments (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  crm_note_id VARCHAR(36) NOT NULL,
+  stored_file_id VARCHAR(36) NOT NULL,
+  display_name VARCHAR(255) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (crm_note_id) REFERENCES crm_notes(id),
+  FOREIGN KEY (stored_file_id) REFERENCES stored_files(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE saved_reports (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  created_by VARCHAR(36) NOT NULL,
+  name VARCHAR(190) NOT NULL,
+  description VARCHAR(400) NULL,
+  subject_area VARCHAR(60) NOT NULL,
+  config_json JSON NOT NULL,
+  is_shared TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE osha_sync_runs (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NULL,
+  connector_key VARCHAR(40) NOT NULL,
+  triggered_by VARCHAR(36) NULL,
+  status ENUM('running','ok','error') NOT NULL DEFAULT 'ok',
+  items_checked INT NOT NULL DEFAULT 0,
+  items_updated INT NOT NULL DEFAULT 0,
+  summary_text VARCHAR(500) NULL,
+  detail_json JSON NULL,
+  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE osha_establishment_inspections (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  member_id VARCHAR(36) NULL,
+  site_id VARCHAR(36) NULL,
+  activity_nr VARCHAR(40) NOT NULL,
+  reporting_id VARCHAR(40) NULL,
+  jurisdiction_source ENUM('fed_osha','cal_osha','state_plan') NOT NULL DEFAULT 'fed_osha',
+  estab_name VARCHAR(220) NOT NULL,
+  site_address VARCHAR(255) NULL,
+  site_city VARCHAR(120) NULL,
+  site_state VARCHAR(16) NULL,
+  site_zip VARCHAR(20) NULL,
+  naics_code VARCHAR(20) NULL,
+  insp_type VARCHAR(60) NULL,
+  open_date DATE NULL,
+  close_case_date DATE NULL,
+  case_status VARCHAR(60) NULL,
+  violations_count INT NOT NULL DEFAULT 0,
+  serious_willful_repeat_count INT NOT NULL DEFAULT 0,
+  total_initial_penalty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_current_penalty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  raw_json JSON NULL,
+  pulled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_osha_insp_act (tenant_id, activity_nr),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (member_id) REFERENCES members(id),
+  FOREIGN KEY (site_id) REFERENCES sites(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE osha_establishment_violations (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  inspection_row_id VARCHAR(36) NOT NULL,
+  activity_nr VARCHAR(40) NOT NULL,
+  citation_id VARCHAR(40) NOT NULL,
+  standard_cited VARCHAR(80) NOT NULL,
+  viol_type VARCHAR(40) NULL,
+  issuance_date DATE NULL,
+  abate_date DATE NULL,
+  initial_penalty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  current_penalty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  nr_instances INT NULL,
+  nr_exposed INT NULL,
+  gravity VARCHAR(20) NULL,
+  description TEXT NULL,
+  UNIQUE KEY uq_osha_viol_cit (tenant_id, activity_nr, citation_id),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (inspection_row_id) REFERENCES osha_establishment_inspections(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE osha_300a_submissions (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  member_id VARCHAR(36) NOT NULL,
+  site_id VARCHAR(36) NULL,
+  ita_establishment_id VARCHAR(60) NULL,
+  establishment_name VARCHAR(220) NOT NULL,
+  ein VARCHAR(20) NULL,
+  naics_code VARCHAR(16) NULL,
+  calendar_year INT NOT NULL,
+  annual_average_employees INT NOT NULL DEFAULT 0,
+  total_hours_worked INT NOT NULL DEFAULT 0,
+  no_injuries_illnesses TINYINT(1) NOT NULL DEFAULT 0,
+  deaths INT NOT NULL DEFAULT 0,
+  days_away_cases INT NOT NULL DEFAULT 0,
+  job_transfer_restriction_cases INT NOT NULL DEFAULT 0,
+  other_recordable_cases INT NOT NULL DEFAULT 0,
+  total_days_away INT NOT NULL DEFAULT 0,
+  total_days_restricted INT NOT NULL DEFAULT 0,
+  total_injuries INT NOT NULL DEFAULT 0,
+  total_skin_disorders INT NOT NULL DEFAULT 0,
+  total_respiratory_conditions INT NOT NULL DEFAULT 0,
+  total_poisonings INT NOT NULL DEFAULT 0,
+  total_hearing_loss INT NOT NULL DEFAULT 0,
+  total_other_illnesses INT NOT NULL DEFAULT 0,
+  certifier_name VARCHAR(160) NULL,
+  certifier_title VARCHAR(160) NULL,
+  certifier_phone VARCHAR(60) NULL,
+  certified_at DATE NULL,
+  target_environment ENUM('sandbox','production') NOT NULL DEFAULT 'sandbox',
+  status ENUM('draft','validated','submitted_sandbox','submitted_production','submission_error') NOT NULL DEFAULT 'draft',
+  ita_confirmation_id VARCHAR(120) NULL,
+  ita_response_json JSON NULL,
+  submitted_by VARCHAR(36) NULL,
+  submitted_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (member_id) REFERENCES members(id),
+  FOREIGN KEY (site_id) REFERENCES sites(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE auth_rate_limits (
+  bucket_key VARCHAR(190) PRIMARY KEY,
+  hit_count INT NOT NULL DEFAULT 1,
+  window_started_at DATETIME NOT NULL,
+  locked_until DATETIME NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE mfa_login_challenges (
+  id VARCHAR(36) PRIMARY KEY,
+  challenge_token_hash CHAR(64) NOT NULL UNIQUE,
+  email VARCHAR(190) NOT NULL,
+  platform_user_id VARCHAR(36) NULL,
+  requested_tenant_id VARCHAR(36) NULL,
+  prefer_platform TINYINT(1) NOT NULL DEFAULT 0,
+  next_path VARCHAR(255) NULL,
+  ip_address VARCHAR(64) NULL,
+  user_agent VARCHAR(255) NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  expires_at DATETIME NOT NULL,
+  consumed_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_mfa_chal_exp (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

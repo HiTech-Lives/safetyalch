@@ -1,4 +1,7 @@
-import { createHmac, createHash } from 'node:crypto';
+import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
+import { GoogleGenAI } from '@google/genai';
+import Anthropic from '@anthropic-ai/sdk';
+import OpenAI, { AzureOpenAI } from 'openai';
 import { assertSafeOutboundUrl, decryptCredentialsMap, maskSecret } from './security';
 import {
   AI_PROVIDER_CATALOG,
@@ -64,6 +67,7 @@ export function resolveAIConfig(
     awsRegion: parsed.awsRegion || process.env.AWS_REGION || 'us-west-2',
     awsAccessKeyId: decrypted.awsAccessKeyId || parsed.awsAccessKeyId || process.env.AWS_ACCESS_KEY_ID || '',
     awsSecretAccessKey: decrypted.awsSecretAccessKey || parsed.awsSecretAccessKey || process.env.AWS_SECRET_ACCESS_KEY || '',
+    awsSessionToken: decrypted.awsSessionToken || parsed.awsSessionToken || process.env.AWS_SESSION_TOKEN || '',
     awsBedrockEndpoint: parsed.awsBedrockEndpoint || process.env.AWS_BEDROCK_ENDPOINT || '',
     awsBedrockApiKey: decrypted.awsBedrockApiKey || parsed.awsBedrockApiKey || process.env.AWS_BEDROCK_API_KEY || '',
     azureEndpoint: parsed.azureEndpoint || process.env.AZURE_AI_ENDPOINT || '',
@@ -91,6 +95,7 @@ export function maskAIConfigForClient(cfg: AIConfig): AIConfig & { maskedSecrets
     ...cfg,
     awsAccessKeyId: '',
     awsSecretAccessKey: '',
+    awsSessionToken: '',
     awsBedrockApiKey: '',
     azureApiKey: '',
     elevenlabsApiKey: '',
@@ -100,6 +105,7 @@ export function maskAIConfigForClient(cfg: AIConfig): AIConfig & { maskedSecrets
     maskedSecrets: {
       awsAccessKeyId: maskSecret(cfg.awsAccessKeyId),
       awsSecretAccessKey: maskSecret(cfg.awsSecretAccessKey),
+      awsSessionToken: maskSecret(cfg.awsSessionToken),
       awsBedrockApiKey: maskSecret(cfg.awsBedrockApiKey),
       azureApiKey: maskSecret(cfg.azureApiKey),
       elevenlabsApiKey: maskSecret(cfg.elevenlabsApiKey),
@@ -107,46 +113,6 @@ export function maskAIConfigForClient(cfg: AIConfig): AIConfig & { maskedSecrets
       geminiApiKey: maskSecret(cfg.geminiApiKey),
       anthropicApiKey: maskSecret(cfg.anthropicApiKey),
     },
-  };
-}
-
-// AWS SigV4 helper for direct AWS Bedrock Converse API calls
-function signAwsRequest(
-  method: string,
-  urlStr: string,
-  body: string,
-  region: string,
-  accessKey: string,
-  secretKey: string
-): Record<string, string> {
-  const url = new URL(urlStr);
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
-  const dateStamp = amzDate.slice(0, 8);
-  const service = 'bedrock';
-  const payloadHash = createHash('sha256').update(body, 'utf8').digest('hex');
-  const canonicalHeaders = `content-type:application/json\nhost:${url.host}\nx-amz-date:${amzDate}\n`;
-  const signedHeaders = 'content-type;host;x-amz-date';
-  const canonicalRequest = [method, url.pathname, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
-  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    credentialScope,
-    createHash('sha256').update(canonicalRequest, 'utf8').digest('hex'),
-  ].join('\n');
-
-  const hmac = (key: Buffer | string, data: string) => createHmac('sha256', key).update(data, 'utf8').digest();
-  const kDate = hmac('AWS4' + secretKey, dateStamp);
-  const kRegion = hmac(kDate, region);
-  const kService = hmac(kRegion, service);
-  const kSigning = hmac(kService, 'aws4_request');
-  const signature = createHmac('sha256', kSigning).update(stringToSign, 'utf8').digest('hex');
-
-  return {
-    'content-type': 'application/json',
-    'x-amz-date': amzDate,
-    Authorization: `AWS4-HMAC-SHA256 Credential=${accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
   };
 }
 
@@ -162,93 +128,118 @@ async function callRoutedModelJSON(
   try {
     if (provider === 'aws_bedrock') {
       if (cfg.awsBedrockEndpoint && cfg.awsBedrockApiKey) {
-        const target = `${cfg.awsBedrockEndpoint.replace(/\/$/, '')}/chat/completions`;
-        await assertSafeOutboundUrl(target, { allowLocalDev: true });
-        const res = await fetch(target, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', Authorization: `Bearer ${cfg.awsBedrockApiKey}` },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: prompt },
-            ],
-            temperature: 0.2,
-          }),
+        const base = cfg.awsBedrockEndpoint.replace(/\/$/, '').replace(/\/chat\/completions$/, '');
+        await assertSafeOutboundUrl(base, { allowLocalDev: true });
+        const client = new OpenAI({
+          baseURL: base,
+          apiKey: cfg.awsBedrockApiKey,
         });
-        if (res.ok) {
-          const data = await res.json();
-          return extractJson(data.choices?.[0]?.message?.content || '');
-        }
-      }
-      if (cfg.awsAccessKeyId && cfg.awsSecretAccessKey) {
-        const region = (cfg.awsRegion || 'us-west-2').replace(/[^a-z0-9-]/gi, '');
-        const endpoint = `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(model)}/converse`;
-        const payload = JSON.stringify({
-          system: [{ text: systemPrompt }],
-          messages: [{ role: 'user', content: [{ text: prompt }] }],
-          inferenceConfig: { temperature: 0.2, maxTokens: 2048 },
-        });
-        const headers = signAwsRequest('POST', endpoint, payload, region, cfg.awsAccessKeyId, cfg.awsSecretAccessKey);
-        const res = await fetch(endpoint, { method: 'POST', headers, body: payload });
-        if (res.ok) {
-          const data = await res.json();
-          return extractJson(data.output?.message?.content?.[0]?.text || '');
-        }
-      }
-    }
-
-    if (provider === 'azure_ai' && cfg.azureEndpoint && cfg.azureApiKey) {
-      const base = cfg.azureEndpoint.replace(/\/$/, '');
-      const url = base.includes('/chat/completions')
-        ? base
-        : `${base}/models/chat/completions?api-version=${cfg.azureApiVersion || '2024-05-01-preview'}`;
-      await assertSafeOutboundUrl(url, { allowLocalDev: true });
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'api-key': cfg.azureApiKey,
-          Authorization: `Bearer ${cfg.azureApiKey}`,
-        },
-        body: JSON.stringify({
-          model: model || cfg.azureModel,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.2,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return extractJson(data.choices?.[0]?.message?.content || '');
-      }
-    }
-
-    if (provider === 'openai_compat' && cfg.openaiApiKey) {
-      const base = (cfg.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
-      const target = `${base}/chat/completions`;
-      await assertSafeOutboundUrl(target, { allowLocalDev: true });
-      const res = await fetch(target, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', Authorization: `Bearer ${cfg.openaiApiKey}` },
-        body: JSON.stringify({
+        const resp = await client.chat.completions.create({
           model,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: prompt },
           ],
           temperature: 0.2,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return extractJson(data.choices?.[0]?.message?.content || '');
+        });
+        return extractJson(resp.choices?.[0]?.message?.content || '');
+      }
+      if (cfg.awsAccessKeyId && cfg.awsSecretAccessKey) {
+        const region = (cfg.awsRegion || 'us-west-2').replace(/[^a-z0-9-]/gi, '');
+        const client = new BedrockRuntimeClient({
+          region,
+          credentials: {
+            accessKeyId: cfg.awsAccessKeyId,
+            secretAccessKey: cfg.awsSecretAccessKey,
+            ...(cfg.awsSessionToken ? { sessionToken: cfg.awsSessionToken } : {}),
+          },
+        });
+        const out = await client.send(
+          new ConverseCommand({
+            modelId: model,
+            system: [{ text: systemPrompt }],
+            messages: [{ role: 'user', content: [{ text: prompt }] }],
+            inferenceConfig: { temperature: 0.2, maxTokens: 2048 },
+          })
+        );
+        const text = out.output?.message?.content?.map(b => b.text || '').join('') || '';
+        return extractJson(text);
       }
     }
+
+    if (provider === 'azure_ai' && cfg.azureEndpoint && cfg.azureApiKey) {
+      const base = cfg.azureEndpoint.replace(/\/$/, '').replace(/\/chat\/completions.*$/, '');
+      await assertSafeOutboundUrl(base, { allowLocalDev: true });
+      const targetModel = model || cfg.azureModel || 'Qwen2.5-32B-Instruct';
+      const isAzureOpenAiHost = base.includes('.openai.azure.com');
+      const client = isAzureOpenAiHost
+        ? new AzureOpenAI({
+            endpoint: base,
+            apiKey: cfg.azureApiKey,
+            apiVersion: cfg.azureApiVersion || '2024-05-01-preview',
+            deployment: targetModel,
+          })
+        : new OpenAI({
+            baseURL: base.endsWith('/models') ? base : `${base}/models`,
+            apiKey: cfg.azureApiKey,
+            defaultHeaders: { 'api-key': cfg.azureApiKey },
+            defaultQuery: { 'api-version': cfg.azureApiVersion || '2024-05-01-preview' },
+          });
+      const resp = await client.chat.completions.create({
+        model: targetModel,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.2,
+      });
+      return extractJson(resp.choices?.[0]?.message?.content || '');
+    }
+
+    if (provider === 'openai_compat' && cfg.openaiApiKey) {
+      const base = (cfg.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/$/, '').replace(/\/chat\/completions$/, '');
+      await assertSafeOutboundUrl(base, { allowLocalDev: true });
+      const client = new OpenAI({ baseURL: base, apiKey: cfg.openaiApiKey });
+      const resp = await client.chat.completions.create({
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.2,
+      });
+      return extractJson(resp.choices?.[0]?.message?.content || '');
+    }
+
+    if (provider === 'gemini' && cfg.geminiApiKey) {
+      const ai = new GoogleGenAI({ apiKey: cfg.geminiApiKey });
+      const resp = await ai.models.generateContent({
+        model: model || 'gemini-2.5-flash',
+        contents: prompt,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
+      });
+      return extractJson(resp.text || '');
+    }
+
+    if (provider === 'anthropic' && cfg.anthropicApiKey) {
+      const client = new Anthropic({ apiKey: cfg.anthropicApiKey });
+      const resp = await client.messages.create({
+        model: model || 'claude-3-5-haiku-latest',
+        max_tokens: 2048,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      const text = resp.content
+        .map(b => (b.type === 'text' && 'text' in b ? b.text : ''))
+        .join('');
+      return extractJson(text);
+    }
   } catch {
-    // Fall through to deterministic fallback
+    // Fall through to deterministic fallback if enabled
   }
   return null;
 }
@@ -605,6 +596,27 @@ export async function parseReceiptOCR(
 }> {
   const route = cfg.routes.ocr;
   const today = new Date().toISOString().slice(0, 10);
+
+  const cloudResult = await callRoutedModelJSON(
+    `Extract structured expense receipt JSON from file "${fileName}" and hint/OCR text: "${hintText}".`,
+    'Return JSON with keys: merchant (string), expense_date (YYYY-MM-DD), amount (number), category ("lodging"|"meals"|"mileage"|"airfare"|"supplies"|"other"), notes (string).',
+    route,
+    cfg
+  );
+  if (cloudResult && cloudResult.merchant) {
+    const validCat = ['lodging', 'meals', 'mileage', 'airfare', 'supplies', 'other'].includes(cloudResult.category)
+      ? cloudResult.category
+      : 'other';
+    return {
+      merchant: String(cloudResult.merchant),
+      expense_date: String(cloudResult.expense_date || today),
+      amount: Number(cloudResult.amount || 0),
+      category: validCat,
+      notes: String(cloudResult.notes || `Extracted via ${route.provider}`),
+      model_used: `${route.provider}:${route.model}`,
+    };
+  }
+
   const lower = (fileName + ' ' + hintText).toLowerCase();
 
   if (lower.includes('hotel') || lower.includes('marriott') || lower.includes('hilton') || lower.includes('inn')) {

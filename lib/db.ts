@@ -1,4 +1,40 @@
+import fs from 'node:fs';
 import mysql, { type PoolOptions } from 'mysql2/promise';
+
+export type DbSslMode = 'disabled' | 'encrypt_only' | 'verify_ca';
+
+export function resolveConfiguredDbSslMode(env: Record<string, string | undefined> = process.env): DbSslMode {
+  const raw = String(env.DATABASE_SSL_MODE || '').trim().toLowerCase();
+  if (raw === 'verify_ca' || raw === 'encrypt_only' || raw === 'disabled') {
+    return raw;
+  }
+  if (env.DATABASE_SSL_CA || env.DATABASE_SSL_CA_PATH) {
+    return 'verify_ca';
+  }
+  return 'disabled';
+}
+
+export function resolveDbSslOptions(env: Record<string, string | undefined> = process.env): PoolOptions['ssl'] | undefined {
+  const mode = resolveConfiguredDbSslMode(env);
+  if (mode === 'disabled') return undefined;
+  if (mode === 'encrypt_only') {
+    return {
+      minVersion: 'TLSv1.2',
+      rejectUnauthorized: false,
+    };
+  }
+  let ca: string | undefined;
+  if (env.DATABASE_SSL_CA && env.DATABASE_SSL_CA.trim()) {
+    ca = env.DATABASE_SSL_CA.replace(/\\n/g, '\n');
+  } else if (env.DATABASE_SSL_CA_PATH && env.DATABASE_SSL_CA_PATH.trim()) {
+    ca = fs.readFileSync(env.DATABASE_SSL_CA_PATH.trim(), 'utf8');
+  }
+  return {
+    minVersion: 'TLSv1.2',
+    rejectUnauthorized: true,
+    ...(ca ? { ca } : {}),
+  };
+}
 
 const g = globalThis as unknown as { __pool?: mysql.Pool };
 
@@ -7,6 +43,7 @@ export function parseDbConfig(rawUrl?: string): PoolOptions {
     throw new Error('DATABASE_URL environment variable is not set.');
   }
   const u = new URL(rawUrl);
+  const ssl = resolveDbSslOptions(process.env);
   return {
     host: u.hostname,
     port: u.port ? Number(u.port) : 3306,
@@ -17,6 +54,7 @@ export function parseDbConfig(rawUrl?: string): PoolOptions {
     connectTimeout: 8000,
     dateStrings: true,
     namedPlaceholders: false,
+    ...(ssl ? { ssl } : {}),
   };
 }
 
@@ -40,6 +78,28 @@ export async function one<T = Record<string, any>>(sql: string, params: unknown[
 export async function exec(sql: string, params: unknown[] = []) {
   const [res] = await getPool().query(sql, params);
   return res;
+}
+
+export async function inspectDatabaseTlsStatus() {
+  const configuredMode = resolveConfiguredDbSslMode(process.env);
+  const [vars, status] = await Promise.all([
+    q<{ Variable_name: string; Value: string }>(
+      "SHOW VARIABLES WHERE Variable_name IN ('have_ssl','require_secure_transport','tls_version')"
+    ),
+    q<{ Variable_name: string; Value: string }>(
+      "SHOW STATUS WHERE Variable_name IN ('Ssl_cipher','Ssl_version')"
+    ),
+  ]);
+  const vMap = Object.fromEntries(vars.map(r => [r.Variable_name, r.Value]));
+  const sMap = Object.fromEntries(status.map(r => [r.Variable_name, r.Value]));
+  return {
+    configuredMode,
+    serverSupportsSsl: vMap.have_ssl || 'UNKNOWN',
+    requireSecureTransport: vMap.require_secure_transport || 'OFF',
+    serverTlsVersions: vMap.tls_version || '',
+    activeCipher: sMap.Ssl_cipher || '',
+    activeTlsVersion: sMap.Ssl_version || '',
+  };
 }
 
 export function nowSql(offsetMs = 0): string {

@@ -50,9 +50,9 @@ export async function POST(req: Request) {
       const validated = await validateAndStoreUpload(fileObj, s.tenantId, { maxBytes: 2 * 1024 * 1024 });
 
       await q(
-        `INSERT INTO stored_files (id, tenant_id, mime_type, byte_size, disk_path, original_name, uploaded_by_user)
-         VALUES (?,?,?,?,?,?,?)`,
-        [validated.fileId, s.tenantId, validated.mimeType, validated.byteSize, validated.diskPath, `logo.${validated.ext}`, s.user.id]
+        `INSERT INTO stored_files (id, tenant_id, storage_backend, mime_type, byte_size, disk_path, original_name, uploaded_by_user)
+         VALUES (?,?,?,?,?,?,?,?)`,
+        [validated.fileId, s.tenantId, validated.storageBackend, validated.mimeType, validated.byteSize, validated.diskPath, `logo.${validated.ext}`, s.user.id]
       );
       logoPath = `/api/files/${validated.fileId}`;
     } else if (b.logo !== undefined) {

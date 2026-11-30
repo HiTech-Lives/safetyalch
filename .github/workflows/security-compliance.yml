@@ -1,0 +1,44 @@
+name: Security & SOC 2 Compliance Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  security-sbom-and-types:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit dependency tree (zero moderate+ advisories)
+        run: npm audit --audit-level=moderate
+
+      - name: TypeScript static verification
+        run: npm run typecheck
+
+      - name: Generate CycloneDX Runtime SBOM (ISO 27001 A.8.8)
+        run: npm sbom --sbom-format cyclonedx --omit=dev > sbom-runtime.cdx.json
+
+      - name: Upload CycloneDX SBOM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: safety-alchemist-cyclonedx-sbom
+          path: sbom-runtime.cdx.json
+          retention-days: 90

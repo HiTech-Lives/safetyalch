@@ -7,8 +7,8 @@ export function Frame({ children, className = '', as: Tag = 'div', ...rest }: { 
   );
 }
 
-export function Pill({ kind, children }: { kind: string; children: React.ReactNode }) {
-  return <span className={'pill pill-' + kind}>{children}</span>;
+export function Pill({ kind, children, style, className = '' }: { kind: string; children: React.ReactNode; style?: React.CSSProperties; className?: string }) {
+  return <span className={'pill pill-' + kind + (className ? ' ' + className : '')} style={style}>{children}</span>;
 }
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
