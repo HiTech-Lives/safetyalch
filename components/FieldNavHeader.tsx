@@ -25,7 +25,7 @@ export default function FieldNavHeader({
   return (
     <header
       style={{
-        background: 'var(--ink)',
+        background: 'var(--brand-dark)',
         color: '#fff',
         padding: '12px 24px',
         display: 'flex',

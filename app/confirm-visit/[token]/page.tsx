@@ -32,7 +32,7 @@ export default async function ConfirmVisitPage({ params }: { params: Promise<{ t
     );
   }
 
-  const accent = guardAccent(visit.accent || '#4b2454');
+  const accent = guardAccent(visit.accent || '#12322a');
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', ['--acc' as string]: accent }}>

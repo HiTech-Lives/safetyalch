@@ -7,7 +7,7 @@ export const contrastOnWhite = (hex: string) => 1.05 / (lum(hex) + 0.05);
 
 // White text on the accent must pass WCAG AA (4.5:1). Darken until it does.
 export function guardAccent(hex: string): string {
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#4b2454';
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#12322a';
   let [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   let out = hex;
   for (let i = 0; i < 20 && contrastOnWhite(out) < 4.5; i++) {

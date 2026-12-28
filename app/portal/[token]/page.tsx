@@ -90,7 +90,7 @@ export default async function MemberPortalTokenPage({ params }: { params: Promis
     [ctx.member_id, ctx.tenant_id]
   );
 
-  const accent = tenant?.brand_scopes?.portal ? guardAccent(tenant.accent) : '#4b2454';
+  const accent = tenant?.brand_scopes?.portal ? guardAccent(tenant.accent) : '#12322a';
   const hasLogo = Boolean(tenant?.logo_key || tenant?.id === 't1' || tenant?.name === 'The Safety Alchemist');
   const logoSrc = tenant?.logo_key || '/brand/logo.png';
 

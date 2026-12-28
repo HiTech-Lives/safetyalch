@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Frame, Pill } from './ui';
 import { contrastOnWhite, guardAccent } from '@/lib/color';
 
-const ACCENTS = ['#4b2454', '#1f4f6e', '#7a3b1d', '#3d3d6b', '#1f4a3a'];
+const ACCENTS = ['#12322a', '#1f4a3a', '#4b2454', '#1f4f6e', '#7a3b1d', '#3d3d6b'];
 const SCOPES: [string, string][] = [
   ['app', 'Console and field app'],
   ['reports', 'Reports (Printable & ARU Packet PDFs)'],

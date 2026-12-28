@@ -176,13 +176,13 @@ export default function LoginClient({
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
-      <header style={{ background: 'var(--ink)', color: '#fff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Link href="/" aria-label="The Safety Alchemist Home" style={{ display: 'flex', alignItems: 'center', color: '#fff' }}>
-          <img src="/brand/logo.png" alt="The Safety Alchemist" style={{ height: 30, filter: 'brightness(0) invert(1)' }} />
+      <header style={{ background: 'var(--brand-dark)', color: '#F4F1EA', padding: '14px 24px', display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,.08)' }}>
+        <Link href="/" className="brand-logo-pill" aria-label="The Safety Alchemist Home">
+          <img src="/brand/logo.png" alt="The Safety Alchemist" />
         </Link>
-        <div style={{ display: 'flex', gap: 14, fontSize: 12.5 }}>
-          <Link href="/portal" style={{ color: 'rgba(255,255,255,.8)' }}>Member Client Portal →</Link>
-          <Link href="/signup" style={{ color: 'var(--sand)', fontWeight: 600 }}>Create Consultancy Account →</Link>
+        <div style={{ display: 'flex', gap: 16, fontSize: 13, fontFamily: 'var(--fh)', fontWeight: 600 }}>
+          <Link href="/portal" style={{ color: '#E8F0EC' }}>Member Client Portal →</Link>
+          <Link href="/signup" style={{ color: 'var(--brand-gold)' }}>Create Consultancy Account →</Link>
         </div>
       </header>
 
@@ -358,13 +358,13 @@ export default function LoginClient({
         </Frame>
 
         {demoMode && (
-          <Frame style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="kicker">Sandbox Demo Directory (ENABLE_DEMO_MODE=true)</span>
+          <Frame id="demo" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12, borderTop: '4px solid var(--sand)', scrollMarginTop: 24 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span className="kicker" style={{ color: 'var(--brand-gold-text)' }}>Live Demo Directory · 1-Click Instant Access</span>
               <Pill kind="acc">Dual-Plane</Pill>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--n6)', lineHeight: 1.45 }}>
-              Platform Admins and Team Admins are strictly isolated in separate session &amp; ACL tables:
+            <div style={{ fontSize: 12.5, color: 'var(--n6)', lineHeight: 1.5 }}>
+              Pick any sandbox account below to explore without creating an account. Platform Admins and Team Admins are strictly isolated in separate session &amp; ACL tables:
             </div>
 
             <div className="kicker" style={{ marginTop: 4 }}>Plane 1 · Platform Operators (/platform)</div>

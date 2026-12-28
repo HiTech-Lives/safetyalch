@@ -24,16 +24,18 @@ export default function PortalIndexPage() {
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
-      <header style={{ background: 'var(--ink)', color: '#fff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Link href="/" aria-label="The Safety Alchemist Home" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fff' }}>
-          <img src="/brand/logo.png" alt="The Safety Alchemist" style={{ height: 30, filter: 'brightness(0) invert(1)' }} />
-          <span style={{ font: '600 10.5px var(--mono)', padding: '2px 7px', border: '1px solid rgba(255,255,255,.3)', color: 'var(--sand)', textTransform: 'uppercase' }}>
+      <header style={{ background: 'var(--brand-dark)', color: '#F4F1EA', padding: '14px 24px', display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,.08)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <Link href="/" className="brand-logo-pill" aria-label="The Safety Alchemist Home">
+            <img src="/brand/logo.png" alt="The Safety Alchemist" />
+          </Link>
+          <span style={{ font: '600 10.5px var(--mono)', padding: '3px 8px', borderRadius: 5, border: '1px solid rgba(216,154,62,.4)', color: 'var(--brand-gold)', textTransform: 'uppercase' }}>
             Member Portal
           </span>
-        </Link>
-        <div style={{ display: 'flex', gap: 14, fontSize: 12.5 }}>
-          <Link href="/" style={{ color: 'rgba(255,255,255,.78)' }}>← Public Home</Link>
-          <Link href="/login" style={{ color: 'var(--sand)', fontWeight: 600 }}>Unified Staff &amp; Admin SSO →</Link>
+        </div>
+        <div style={{ display: 'flex', gap: 16, fontSize: 13, fontFamily: 'var(--fh)', fontWeight: 600 }}>
+          <Link href="/" style={{ color: '#E8F0EC' }}>← Public Home</Link>
+          <Link href="/login" style={{ color: 'var(--brand-gold)' }}>Unified Staff &amp; Admin SSO →</Link>
         </div>
       </header>
 

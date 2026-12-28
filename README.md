@@ -1,6 +1,6 @@
-# The Safety Alchemist (`v0.0.4`)
+# The Safety Alchemist (`v0.0.5`)
 
-![Version](https://img.shields.io/badge/version-v0.0.4-241f1c)
+![Version](https://img.shields.io/badge/version-v0.0.5-12322A)
 ![Next.js](https://img.shields.io/badge/Next.js-16.4-000000)
 ![React](https://img.shields.io/badge/React-19.3-1f4f6e)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6)
@@ -10,6 +10,18 @@
 Built with **Next.js 16.4 (App Router)**, **React 19.3**, **TypeScript**, and **MySQL 8** (`63` tables · `14` compliance & immutability triggers).
 
 The Safety Alchemist is a white-labeled, multi-tenant B2B SaaS platform engineered for **safety consultancies**, **workers' compensation Self-Insured Groups (SIGs) & captives**, **trade associations**, and **multi-site employers** across **12 Core Shield & Specialty Industry Lines** and **32 Sub-Sectors**.
+
+---
+
+## What's New in `v0.0.5`
+
+- **Brand Design System & Typography Rollout (`app/globals.css`, `app/layout.tsx`, `lib/color.ts`)**:
+  - Adopted the Forest Green (`#12322A` / `#0B2019` / `#1B4337`), Goldenrod Amber (`#D89A3E` / `#8A5A14`), Warm Cream (`#F7F4EE` / `#E4DED2`), Slate-Green Ink (`#1E2A26` / `#44504B`), and Brand Plum (`#4B2454`) palette with `Montserrat`, `Inter`, and `Barlow Condensed` typography.
+  - Modernized shell navigation, cards, tables, buttons, inputs, and badges while preserving fixed safety status colors and tenant white-label accent overrides via `guardAccent()`.
+- **Redesigned Public Landing Page (`app/page.tsx`)**:
+  - Rebuilt around customer-focused positioning (*"Find the hazard. Prove it got fixed."*), sticky `#12322A` navigation, interactive HTML/CSS product UI previews, At-a-Glance benchmarks, comparison matrix, 3-tier per-inspector pricing, founder cards for **The Task Alchemist, LLC**, collapsible FAQ, and updated JSON-LD schema.
+- **Auth, Portal & Legal Routes (`/login`, `/signup`, `/portal`, `/privacy`, `/terms`)**:
+  - Aligned dark-green headers with full-color `.brand-logo-pill` badges, added `#demo` deep-link highlighting on `/login`, added `?plan=` tier/seat pre-selection on `/signup`, and added `/privacy` and `/terms` pages registered in `app/sitemap.ts` and `app/robots.ts`.
 
 ---
 
@@ -208,7 +220,9 @@ Default seeded password in local dev: `safetyalchemist`
 
 ```text
 app/
-  page.tsx                        Public v0.0.4 marketing, 21-form catalog & pricing landing page
+  page.tsx                        Public v0.0.5 marketing, product previews & pricing landing page
+  privacy/page.tsx                Privacy Policy (The Task Alchemist, LLC)
+  terms/page.tsx                  Terms of Service & safety disclaimers (The Task Alchemist, LLC)
   login/page.tsx                  Unified Single Entry Point SSO & workspace selector
   signup/page.tsx                 3-step consultancy / captive provisioning wizard
   portal/                         Passwordless Member Client Portal & encrypted share links
@@ -227,6 +241,7 @@ data/                             forms_master.csv, regulations.csv, v003_jurisd
 
 ## Release History
 
+- **`v0.0.5` (2026-12-27)** — Forest Green, Goldenrod Amber & Warm Cream design system rollout (`Montserrat` / `Inter` / `Barlow Condensed`), redesigned public landing page with live HTML/CSS product UI previews and founder cards, `.brand-logo-pill` auth/portal headers, `/login#demo` deep-link highlighting, `?plan=` pre-selection on `/signup`, and `/privacy` + `/terms` legal pages.
 - **`v0.0.4` (2026-11-18)** — Official Cloud/AI/S3 SDK refactor, dedicated `CRM & Accounts` section (`/crm`, `/crm/directory`, `/members/[id]` 360° dossiers) + Pre-Visit Briefings on Field Route & Schedule, per-user & per-engagement Fee vs. Hours-Only visibility, Universal Combinatorial Report Engine (`/reports` with 12 presets & CSV/Multi-Tab Excel exports), and Modular Cal/OSHA & FedOSHA Connectors + Form 300A ITA Write-Submission (`/regulations`, `/api/osha`).
 - **`v0.0.3` (2026-11-10)** — Dual-Plane Least-Privilege RBAC & Unified SSO, Global Cross-Tenant User Directory & `$0` Complimentary Platform-Attached Seats, 56-Jurisdiction OSHA Engine with live `.gov` fetch, 12 Shield & Specialty Industry Lines (32 Sub-Sectors), Customizable Captive "Gems" & 3-Level Hierarchy, Platform/Team Form & Written Policy Builder + 6 New Templates (`GAP-IIPP`, `GAP-HEAT`, `GAP-HAZ`, `LCE-100`, `AUTO-SUP`, `RCA-JOB`), 4 Multi-Audience Report Modes, Gemini 3.1 Pro routing, and security hardening (AES-256-GCM, SSRF, binary uploads, CSV sanitization).
 - **`v0.0.2`** — Loss Control Operating System (`Work Queue`, `Engagements`, `Qualification Staffing`, `Quick Capture`, `Quick Reports`, `Timesheets`), per-need Multi-Cloud AI routing (AWS Bedrock Qwen/Nova & Azure AI), and ElevenLabs Voice STT/TTS.

@@ -245,12 +245,12 @@ export default function Sidebar({
               }}
             >
               {workspaces.platform && (
-                <option value="__platform__" style={{ color: '#241f1c' }}>
+                <option value="__platform__" style={{ color: '#1E2A26' }}>
                   ★ PLATFORM CONSOLE (/platform)
                 </option>
               )}
               {workspaces.tenants.map(w => (
-                <option key={w.tenant_id} value={w.tenant_id} style={{ color: '#241f1c' }}>
+                <option key={w.tenant_id} value={w.tenant_id} style={{ color: '#1E2A26' }}>
                   {w.tenant_name.toUpperCase()} ({w.role.toUpperCase()})
                 </option>
               ))}

@@ -1,6 +1,6 @@
 {
   "name": "safety-alchemist",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -38,5 +38,9 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "allowScripts": {
+    "protobufjs@7.6.6": true,
+    "unrs-resolver@1.12.2": true
   }
 }

@@ -116,7 +116,7 @@ export default async function InspectionReportPage({
     sp.mode ||
     (sp.type === 'recommendations' ? 'response' : 'full');
 
-  const accent = tenant?.brand_scopes?.reports ? guardAccent(tenant.accent) : '#4b2454';
+  const accent = tenant?.brand_scopes?.reports ? guardAccent(tenant.accent) : '#12322a';
   const logoSrc = tenant?.logo_key || '/brand/logo.png';
   const retentionYear = Number(String(insp.started_at).slice(0, 4)) + 7;
   const canShare = Boolean(teamSess && can.shareReports(teamSess));

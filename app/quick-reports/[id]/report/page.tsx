@@ -106,7 +106,7 @@ export default async function QuickReportPrintablePage({
     );
   }
 
-  const accent = guardAccent(report.tenant?.accent || '#4b2454');
+  const accent = guardAccent(report.tenant?.accent || '#12322a');
   const s = report.sections || {};
   const canShare = Boolean(teamSess && can.shareReports(teamSess));
 

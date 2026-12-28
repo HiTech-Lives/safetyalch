@@ -1,11 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Frame, Pill } from '@/components/ui';
 import { contrastOnWhite, guardAccent } from '@/lib/color';
 
-const ACCENTS = ['#4b2454', '#1f4f6e', '#7a3b1d', '#3d3d6b', '#1f4a3a'];
+const ACCENTS = ['#12322a', '#1f4a3a', '#4b2454', '#1f4f6e', '#7a3b1d', '#3d3d6b'];
 const JURISDICTIONS = [
   'CA', 'WA', 'OR', 'NV', 'MI', 'AZ', 'UT', 'HI', 'AK', 'NM', 'NC', 'SC', 'VA', 'MD', 'MN', 'IA', 'IN', 'KY', 'TN', 'VT', 'WY', 'PR',
   'FED', 'TX', 'FL', 'NY', 'IL', 'PA', 'OH', 'GA', 'CO', 'MA', 'NJ', 'CT', 'DC',
@@ -26,10 +26,24 @@ export default function SignupPage() {
   // Step 2: White-Label Brand, Portfolio Preset & Seats
   const [customDomain, setCustomDomain] = useState('');
   const [emailSender, setEmailSender] = useState('');
-  const [accent, setAccent] = useState('#1f4f6e');
+  const [accent, setAccent] = useState('#12322a');
   const [plan, setPlan] = useState('professional');
   const [groupPreset, setGroupPreset] = useState('standard_consultancy');
   const [seats, setSeats] = useState(3);
+
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get('plan');
+    if (p === 'solo') {
+      setPlan('solo');
+      setSeats(1);
+    } else if (p === 'professional') {
+      setPlan('professional');
+      setSeats(3);
+    } else if (p === 'enterprise') {
+      setPlan('enterprise');
+      setSeats(10);
+    }
+  }, []);
 
   // Step 3: Optional First Member & Site
   const [firstMemberName, setFirstMemberName] = useState('');
@@ -83,11 +97,11 @@ export default function SignupPage() {
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', flexDirection: 'column', ['--acc' as string]: guarded }}>
-      <header style={{ background: 'var(--ink)', color: '#fff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Link href="/" aria-label="The Safety Alchemist Home" style={{ display: 'flex', alignItems: 'center', color: '#fff' }}>
-          <img src="/brand/logo.png" alt="The Safety Alchemist" style={{ height: 30, filter: 'brightness(0) invert(1)' }} />
+      <header style={{ background: 'var(--brand-dark)', color: '#F4F1EA', padding: '14px 24px', display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,.08)' }}>
+        <Link href="/" className="brand-logo-pill" aria-label="The Safety Alchemist Home">
+          <img src="/brand/logo.png" alt="The Safety Alchemist" />
         </Link>
-        <Link href="/login" style={{ color: '#fff', fontSize: 12.5 }}>Already have an account? Sign in →</Link>
+        <Link href="/login" style={{ color: '#E8F0EC', fontSize: 13, fontFamily: 'var(--fh)', fontWeight: 600 }}>Already have an account? Sign in →</Link>
       </header>
 
       <div style={{ flex: 1, maxWidth: 760, width: '100%', margin: '0 auto', padding: '40px 24px' }}>

@@ -1,163 +1,63 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Frame, Pill } from '@/components/ui';
-import { APP_VERSION, APP_VERSION_TAG } from '@/lib/version';
 
 export const metadata: Metadata = {
-  title: `The Safety Alchemist ${APP_VERSION_TAG} | Multi-Tenant EHS, Captive Loss-Control & 56-State OSHA Platform`,
+  title: 'The Safety Alchemist | Inspection & Loss-Control Software',
   description:
-    'White-labeled EHS, captive loss-control, and OSHA compliance platform. 21 Master Inspection Forms, Written Policy Gap Analyses & Captive Scorecards (1,051 items), 56-Jurisdiction OSHA Engine with live .gov verification, 12 Shield & Specialty Industry Lines, Dual-Plane Least-Privilege RBAC, Unified SSO, and 7-year immutable retention.',
+    'Find the hazard. Prove it got fixed. The Safety Alchemist turns field audits, policy reviews, and captive scorecards into polished reports and a 7-year compliance record, then follows every finding until it is closed.',
   keywords: [
+    'inspection software',
+    'loss-control software',
     'EHS inspection software',
-    'workers comp captive loss control platform',
-    'white-label OSHA audit software',
-    'Cal/OSHA Title 8 IIPP gap analysis',
-    '56 state plan OSHA regulation engine',
-    'H-2A housing inspection checklist',
-    'construction RCA jobsite safety audit',
-    'agriculture safety inspection software',
-    'multi-tenant safety management system',
-    'least-privilege RBAC compliance software',
+    'captive loss control platform',
+    'SIG pool safety software',
+    'Cal/OSHA inspection checklist',
+    'H-2A housing inspection',
+    'corrective action tracking',
+    '7-year compliance record',
   ],
   alternates: { canonical: 'https://safetyalchemist.com/' },
   openGraph: {
-    title: `The Safety Alchemist ${APP_VERSION_TAG} — Precision EHS, Captive Loss-Control & 56-State Compliance Platform`,
+    title: 'The Safety Alchemist — Find the hazard. Prove it got fixed.',
     description:
-      'Run inspections, written policy gap analyses, and captive scorecards across 21 master templates (1,051 items), verify live .gov citations across all 56 US jurisdictions, govern Dual-Plane Least-Privilege RBAC, and preserve a 7-year immutable audit trail.',
+      'Turn field audits, policy reviews, and captive scorecards into polished reports and a 7-year compliance record. Admin, viewer, and client portal seats are always free.',
     url: 'https://safetyalchemist.com/',
     siteName: 'The Safety Alchemist',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: `The Safety Alchemist ${APP_VERSION_TAG} | Multi-Tenant EHS & Captive Loss-Control Software`,
+    title: 'The Safety Alchemist | Inspection & Loss-Control Software',
     description:
-      '21 Master Forms & Written Policies (1,051 items), 56-State OSHA Engine, 12 Shield & Specialty Industries, Dual-Plane RBAC, Gemini 3.1 Pro / AWS Bedrock AI routing, and $0 Admin & Portal seats.',
+      'Find the hazard. Prove it got fixed. 21 ready-to-use audit forms, 56+6 jurisdictions, 7-year tamper-proof records, and $0 admin/viewer/client portal seats.',
   },
 };
 
-const FORM_CATALOG = [
-  // v0.0.3 Written Policy Gap Analyses & Captive / ARU Scorecards
-  { code: 'GAP-IIPP', name: 'Written IIPP Policy Gap Analysis', industry: 'Cal/OSHA §3203 & Fed Program', qs: 20, scale: 'Policy Gap (Compliant / Partial / Missing)', focus: '8-element written IIPP audit, responsible administrator, hazard inspections & training records', isNew: true },
-  { code: 'GAP-HEAT', name: 'Outdoor & Indoor Heat Illness Policy Gap', industry: 'AgShield · BuildShield · Warehousing', qs: 16, scale: 'Policy Gap (Compliant / Partial / Missing)', focus: '80°F shade, 95°F high-heat buddy procedures, indoor §3396 cool-down & acclimatization', isNew: true },
-  { code: 'GAP-HAZ', name: 'Hazard Communication & GHS Written Program', industry: 'Cross-Industry (29 CFR 1910.1200 / §5194)', qs: 14, scale: 'Policy Gap (Compliant / Partial / Missing)', focus: 'Chemical inventory, SDS accessibility, secondary container GHS labeling & non-routine tasks', isNew: true },
-  { code: 'LCE-100', name: 'Captive Loss Control Evaluation (100-Pt)', industry: 'SIG Captives · Ag & Commercial Pools', qs: 12, scale: '100-Pt Weighted Captive Scorecard', focus: 'Management commitment, claims trending, return-to-work, fleet controls & facility walk', isNew: true },
-  { code: 'AUTO-SUP', name: 'Fleet & Driver Supervision Assessment', industry: 'FleetShield · Commercial Auto & DOT', qs: 9, scale: '1–5 Fleet Supervision Rating', focus: 'MVR screening, telematics coaching, distracted-driving policy, DVIRs & post-accident review', isNew: true },
-  { code: 'RCA-JOB', name: 'Residential & Commercial Construction Audit (RCA)', industry: 'BuildShield · ARU Construction Specific', qs: 77, scale: '0–100% Weighted Jobsite Scorecard', focus: '12-section construction scorecard: fall protection, scaffolding, trenching, cranes, silica & subs', isNew: true },
-  // Core 15 Standardized Field Checklists (903 Items)
-  { code: 'BSA', name: 'Baseline Safety Assessment', industry: 'Cross-Industry Onboarding', qs: 53, scale: '4-Level Maturity (Absent → Owned)', focus: '12-month safety program roadmap without punitive due dates' },
-  { code: 'IIP', name: 'Injury & Illness Prevention Field Walk', industry: 'Cross-Industry', qs: 59, scale: 'Safe / Unsafe / N/A', focus: 'Cal/OSHA Title 8 §3203 & federal field verification of written safety practices' },
-  { code: 'GEN', name: 'General Industry Walk-Through', industry: 'WorkShield · Manufacturing & Industrial', qs: 66, scale: 'Safe / Unsafe / N/A', focus: '29 CFR 1910 egress, machine guarding, LOTO, HazCom, electrical' },
-  { code: 'WHS', name: 'Warehouse & Distribution Center', industry: 'WorkShield · Logistics & Cold Storage', qs: 62, scale: 'Safe / Unsafe / N/A', focus: 'Rack integrity, dock locks, PIT/forklift lanes, charging stations' },
-  { code: 'CFA', name: 'Construction Field Audit', industry: 'BuildShield · Commercial & Civil', qs: 68, scale: 'Safe / Unsafe / N/A', focus: '29 CFR 1926 fall protection, trenching, scaffolding, temp power' },
-  { code: 'AGF', name: 'Agricultural Field Operations', industry: 'AgShield · Row Crops & Orchards', qs: 64, scale: 'Safe / Unsafe / N/A', focus: 'Heat illness (95°F high-heat), PTO guarding, WPS pesticide safety, field sanitation' },
-  { code: 'PHP', name: 'Packing House & Processing', industry: 'AgShield · Food Processing & Cold Rooms', qs: 63, scale: 'Safe / Unsafe / N/A', focus: 'Conveyor nip points, ammonia/cold rooms, lockout, wet-floor drainage' },
-  { code: 'DRY', name: 'Dairy & Livestock Facility', industry: 'AgShield · Dairy & Animal Ag', qs: 59, scale: 'Safe / Unsafe / N/A', focus: 'Parlor crowd gates, manure lagoon fencing, confined spaces, silage bunkers' },
-  { code: 'H2A', name: 'H-2A Worker Housing Inspection', industry: 'AgShield · Employer-Provided Housing', qs: 58, scale: 'Safe / Unsafe / N/A', focus: 'DOL ETA / OSHA 1910.142 sq-ft per occupant, screens, water, fire exits' },
-  { code: 'HHR', name: 'Hotel & Resort Operations', industry: 'ServeShield · Hospitality & Lodging', qs: 61, scale: 'Safe / Unsafe / N/A', focus: 'Housekeeping ergonomics, laundry chemical feed, pool mechanical rooms' },
-  { code: 'HFA', name: 'Restaurant & Food Service', industry: 'ServeShield · Food & Beverage', qs: 58, scale: 'Safe / Unsafe / N/A', focus: 'Ansul hood suppression, Class K extinguishers, slicer guards, walk-in coolers' },
-  { code: 'HGC', name: 'Golf Course & Grounds Maintenance', industry: 'ServeShield · Turf, Parks & Clubs', qs: 59, scale: 'Safe / Unsafe / N/A', focus: 'ROPS on mowers, turf chemical mixing/storage, reel grinder guarding' },
-  { code: 'FIR', name: 'Fire Prevention & Life Safety', industry: 'Focused Audit', qs: 58, scale: 'Safe / Unsafe / N/A', focus: 'Extinguisher hydro-test, 18-in sprinkler clearance, exit discharge, hot work' },
-  { code: 'ELC', name: 'Electrical Safety & LOTO', industry: 'Focused Audit', qs: 58, scale: 'Safe / Unsafe / N/A', focus: '36-in panel clearance, arc-flash labels, GFCI, cord strain relief, LOTO' },
-  { code: 'FLK', name: 'Powered Industrial Trucks (Forklifts)', industry: 'FleetShield · Material Handling', qs: 57, scale: 'Safe / Unsafe / N/A', focus: '1910.178 pre-shift logs, data plates, eyewash at battery charging, LPG cages' },
+const COMPARISON_ROWS: [string, string, string, string][] = [
+  ['Regulations cited per jurisdiction', 'Look them up yourself', 'Rarely', 'Built in'],
+  ['Client confirms fixes', 'Email back-and-forth', 'Usually not', 'Secure link, inspector sign-off'],
+  ['Long-term record', 'Scattered files', 'Editable entries', '7-year tamper-proof record'],
+  ['Captive and pool scorecards', 'Manual spreadsheets', 'Not supported', 'Built in'],
+  ['Your branding on reports', 'Template by template', 'Limited', 'Your logo and colors'],
 ];
 
-const V003_HIGHLIGHTS = [
+const FAQS: { q: string; a: string; open?: boolean }[] = [
   {
-    kicker: 'NEW IN V0.0.3 · STATUTORY ENGINE',
-    title: '56-Jurisdiction US OSHA Directory + Live .gov Verification',
-    body: 'Covers all 22 Full State Plans, 7 Public-Sector State Plans, 27 Federal OSHA States/Territories, and 6 Master Repositories (eCFR, OSHA, NIOSH, MSHA, EPA, DOT/FMCSA) with real-time SSRF-guarded statutory live-fetch.',
-    href: '/regulations',
-    cta: 'Open 56-State Regulation Engine →',
+    q: 'Can I try it before I pay?',
+    a: "Yes. Open the live demo with no sign-up, then create your account when you're ready.",
+    open: true,
   },
   {
-    kicker: 'NEW IN V0.0.3 · INDUSTRY TAXONOMY',
-    title: '5 Core Shield Lines + 7 Specialty Industries (32 Sub-Sectors)',
-    body: 'Ships with AgShield, BuildShield, WorkShield, ServeShield, and FleetShield plus Healthcare, Municipal, Maritime, Energy/Utilities, Cannabis/CEA, Education, and Events—plus an extensible Platform & Tenant Industry Builder.',
-    href: '/settings/taxonomy',
-    cta: 'Explore Shield & Specialty Taxonomy →',
+    q: 'Can I use my own forms?',
+    a: 'Yes. Start from the 21 ready-made forms or build your own with the form builder.',
   },
   {
-    kicker: 'NEW IN V0.0.3 · FORM & POLICY BUILDER',
-    title: 'Create & Edit Master Forms, Written Policies & Scorecards',
-    body: 'Platform Compliance Editors and Tenant Admins can author scratch forms, clone master templates, manage questions, and run 6 distinct scoring scales including Written Policy Gap Analysis, 100-Pt LCE, 1–5 Auto, and 0–100% RCA.',
-    href: '/forms',
-    cta: 'Open Forms & Policy Builder →',
+    q: 'Which states does it cover?',
+    a: "Regulation references cover 56 state and territory jurisdictions plus federal sources, matched to each site's address.",
   },
   {
-    kicker: 'NEW IN V0.0.3 · ZERO-TRUST IDENTITY',
-    title: 'Dual-Plane Least-Privilege RBAC, Unified SSO & User Directory',
-    body: 'Strictly separates SaaS Platform Operators (platform_users) from Tenant Workspaces (users) with explicit ALLOW/DENY ACL matrices, a Global Cross-Tenant User Directory, $0 Complimentary Platform-Attached Seats, and 60-min Support Sessions.',
-    href: '/platform',
-    cta: 'Open Platform Control Plane →',
-  },
-  {
-    kicker: 'NEW IN V0.0.3 · CAPTIVE GOVERNANCE',
-    title: 'Customizable SIG "Gems", 3-Level Hierarchy & Watchlist',
-    body: 'Each tenant customizes its own portfolio terminology (e.g., SIG Captive "Gems" CAN/CAP/CCN/CFM/CLP/CRMBC + Retail RSA or Consultancy Portfolios), 3-level Corporate → Regional → Site hierarchy, and 4-tier Green–Red Watchlist.',
-    href: '/members',
-    cta: 'Inspect Captive Hierarchy & Gems →',
-  },
-  {
-    kicker: 'NEW IN V0.0.3 · EXECUTIVE DELIVERABLES & AI',
-    title: '4 Audience Report Modes, Book of Recs & Gemini 3.1 Pro',
-    body: 'Switch any report live between Full Consultation, 30-Day Board Mandate, Broker Summary, and Executive Redacted modes; issue encrypted share links; pull from the Book of Recommendations; and route AI tasks to Gemini 3.1 Pro, AWS Bedrock, or Azure.',
-    href: '/settings/ai',
-    cta: 'Configure Multi-Cloud AI Router →',
-  },
-];
-
-const DEMOGRAPHICS = [
-  {
-    kicker: 'EHS & LOSS-CONTROL CONSULTANCIES',
-    title: 'Independent Safety Consultancies & Fractional EHS Firms',
-    body: 'Deliver every inspection report, written policy gap analysis, corrective-action notice, and client portal under your own brand, custom domain, and WCAG AA-guarded accent color. Add unlimited Team Admins and Read-Only Viewers at $0.',
-    metrics: '100% White-Labeled · Custom Form Builder · $0 Admin & Viewer Seats',
-  },
-  {
-    kicker: 'WORKERS’ COMP CAPTIVES & SIG POOLS',
-    title: 'Self-Insured Groups (SIGs), Captive Pools & Underwriting Teams',
-    body: 'Organize members by customizable Captive "Gems" or Retail RSA portfolios, track 4-tier Watchlist escalations, generate 30-Day Board-Action Mandates and 100-Point LCE scorecards, and preserve a 7-year tamper-proof audit trail.',
-    metrics: '56 Jurisdictions · SIG Gems & Watchlist · 4 Report Audience Modes',
-  },
-  {
-    kicker: 'AGRICULTURE, DAIRY & H-2A EMPLOYERS',
-    title: 'Growers, Packing Houses, Dairies & H-2A Housing Operators',
-    body: 'Purpose-built AgShield templates for Field Ag (AGF), Packing Houses (PHP), Dairies (DRY), H-2A Housing (H2A), and Outdoor/Indoor Heat Policy Gap (GAP-HEAT) with numeric threshold auto-checks (ft², foot-candles, °F, inches).',
-    metrics: 'AgShield Sub-Sectors · Auto-Evaluated Measurements · State-Plan First',
-  },
-  {
-    kicker: 'CONSTRUCTION, FLEET, WAREHOUSE & HOSPITALITY',
-    title: 'Contractors (RCA), Fleet Operators, 3PLs & Hospitality Groups',
-    body: 'Run weighted 77-item Construction Jobsite Scorecards (RCA-JOB) and Fleet Supervision Ratings (AUTO-SUP). Site managers respond via passwordless magic links to upload abatement photos or sign formal Risk Assumed declarations.',
-    metrics: 'BuildShield & FleetShield · Passwordless Client Portal · Zero Client Fees',
-  },
-];
-
-const FAQS = [
-  {
-    q: 'What is The Safety Alchemist and how is it different from generic checklist apps?',
-    a: 'The Safety Alchemist is a multi-tenant occupational safety, captive loss-control, and regulatory compliance platform. Unlike generic form builders, v0.0.3 ships with 21 calibrated Master Templates (1,051 items across 6 scoring engines), a 56-Jurisdiction US State/Territory OSHA Engine with live .gov verification, 12 Shield & Specialty Industry Lines, Dual-Plane Least-Privilege RBAC, and database-enforced 7-year immutability triggers.',
-  },
-  {
-    q: 'How are SaaS Platform Admins and Tenant Team Admins separated in v0.0.3?',
-    a: 'Platform Operators (platform_users) and Tenant Staff (users) live in strictly isolated database tables, session cookies, and explicit ALLOW/DENY Least-Privilege ACL matrices—unified through a Single Entry Point SSO login (/login). Platform Super-Admins can view a Global Cross-Tenant User Directory, launch 60-minute ticketed Support Sessions, or attach operators to client workspaces as $0 Complimentary Seats that consume zero client licenses.',
-  },
-  {
-    q: 'Can Platform Editors and Team Admins build or customize their own forms and written policies?',
-    a: 'Yes. Platform Compliance Editors can author, edit, and archive global Master Forms and Written Policy Gap Analyses inherited by every workspace, while Tenant Owners and Team Admins can create custom workspace-specific forms or clone any Master Template to add, edit, or reorder questions across all 6 scoring scales.',
-  },
-  {
-    q: 'Which OSHA and State-Plan jurisdictions are supported?',
-    a: 'All 56 US states, commonwealths, and territories plus 6 Federal Master Statutory Repositories (eCFR, Federal OSHA, NIOSH, MSHA, EPA, DOT/FMCSA). Every site carries its jurisdiction code so findings resolve State-Plan rules first (e.g., Cal/OSHA Title 8, WA L&I DOSH, OR-OSHA, MIOSHA) with automatic Federal 29 CFR fallback and live .gov citation verification.',
-  },
-  {
-    q: 'How does per-inspector seat pricing work, and which seats are $0?',
-    a: 'Workspaces only pay for seats that conduct field work or underwriting (Owners, Supervisors, Consultants, and Underwriting). Team Admins, Read-Only Viewers, Platform-Attached Complimentary Operators, and unlimited Member Client Portal contacts are $0.',
-  },
-  {
-    q: 'What are the 4 Multi-Audience Report Modes introduced in v0.0.3?',
-    a: 'Every completed assessment can be rendered or shared via time-boxed encrypted link in four audience-tailored layouts: Full Consultation Report (complete technical narrative & citations), 30-Day Board-Action Mandate (high-priority captive governance view), Broker Summary (concise renewal & watch-tier digest), and Executive Redacted (leadership overview with internal notes stripped).',
+    q: 'Does it replace my safety professional?',
+    a: "No. The Safety Alchemist is software your own team uses to run its inspection program. It doesn't perform inspections or certify compliance, and every regulation it cites carries a disclaimer and a verified-on date.",
   },
 ];
 
@@ -168,13 +68,12 @@ export default function PublicLandingPage() {
       {
         '@type': 'SoftwareApplication',
         name: 'The Safety Alchemist',
-        softwareVersion: APP_VERSION,
         applicationCategory: 'BusinessApplication',
-        applicationSubCategory: 'EHS, Captive Loss-Control & Occupational Safety Compliance Software',
+        applicationSubCategory: 'Inspection & Loss-Control Compliance Software',
         operatingSystem: 'Web, iOS, iPadOS, Android (PWA)',
         url: 'https://safetyalchemist.com',
         description:
-          'Multi-tenant EHS safety inspection, written policy gap analysis, captive scorecard, 56-jurisdiction OSHA citation, and corrective-action platform.',
+          'Turn field audits, policy reviews, and captive scorecards into polished reports and a 7-year compliance record, then follow every finding until it is closed.',
         offers: {
           '@type': 'Offer',
           price: '79.00',
@@ -183,25 +82,24 @@ export default function PublicLandingPage() {
             '@type': 'UnitPriceSpecification',
             price: '79.00',
             priceCurrency: 'USD',
-            unitText: 'per active field inspector seat / month (Team Admins, Viewers & Member Client Portals free)',
+            unitText: 'per inspector per month (admin, viewer, and client portal seats are always free)',
           },
         },
-        featureList: [
-          '21 Master Inspection Forms, Written Policy Gap Analyses & Captive Scorecards (1,051 items across 6 scoring engines)',
-          'Platform & Tenant Custom Form / Policy Builder with question-level CRUD and cloning',
-          '56-Jurisdiction US State/Territory OSHA Plan Directory + 6 Master Statutory Repositories with live .gov verification',
-          '12 Global Industry Lines (5 Core Shield + 7 Specialty) & 32 Sub-Sectors with custom tenant taxonomy builder',
-          'Dual-Plane Least-Privilege RBAC, Unified SSO, Global Cross-Tenant User Directory & 60-min Audited Support Sessions',
-          '4 Multi-Audience Report Modes (Full, 30-Day Board Mandate, Broker Summary, Executive Redacted) + Encrypted Share Links',
-          '6-Need Multi-Cloud AI Router supporting Gemini 3.1 Pro, AWS Bedrock (Qwen / Nova), Azure AI Foundry & ElevenLabs Voice AI',
-          'Database-enforced 7-year immutable inspection, answer, audit log & citation retention',
-        ],
+        publisher: {
+          '@type': 'Organization',
+          name: 'The Task Alchemist, LLC',
+          url: 'https://thetaskalchemist.com',
+        },
       },
       {
         '@type': 'Organization',
-        name: 'The Safety Alchemist',
-        url: 'https://safetyalchemist.com',
-        logo: 'https://safetyalchemist.com/brand/logo.png',
+        name: 'The Task Alchemist, LLC',
+        url: 'https://thetaskalchemist.com',
+        brand: {
+          '@type': 'Brand',
+          name: 'The Safety Alchemist',
+          logo: 'https://safetyalchemist.com/brand/logo.png',
+        },
       },
       {
         '@type': 'FAQPage',
@@ -215,232 +113,699 @@ export default function PublicLandingPage() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg)', color: 'var(--ink)' }}>
+    <div className="lp-root">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      {/* Top Marketing Navigation */}
-      <header style={{ background: 'var(--ink)', color: '#fff', borderBottom: '1px solid rgba(255,255,255,.15)', position: 'sticky', top: 0, zIndex: 40 }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto', padding: '12px 24px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
-          <Link href="/" aria-label="The Safety Alchemist Home" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fff' }}>
-            <img src="/brand/logo.png" alt="The Safety Alchemist" style={{ height: 32, filter: 'brightness(0) invert(1)' }} />
-            <span style={{ font: '600 10px var(--mono)', padding: '2px 6px', border: '1px solid rgba(255,255,255,.3)', color: 'var(--sand)' }}>
-              {APP_VERSION_TAG}
-            </span>
+      {/* Header */}
+      <header style={{ background: '#12322A', position: 'sticky', top: 0, zIndex: 40, borderBottom: '1px solid rgba(255,255,255,.08)' }}>
+        <div
+          className="lp-wrap"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            paddingTop: 14,
+            paddingBottom: 14,
+          }}
+        >
+          <Link href="/" className="brand-logo-pill" aria-label="The Safety Alchemist Home">
+            <img src="/brand/logo.png" alt="The Safety Alchemist" />
           </Link>
-          <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 15, fontSize: 12.5, color: 'rgba(255,255,255,.8)', marginLeft: 6 }}>
-            <a href="#v003" style={{ color: 'var(--sand)', fontWeight: 600 }}>New in {APP_VERSION_TAG}</a>
-            <a href="#demographics" style={{ color: 'inherit' }}>Who We Serve</a>
-            <a href="#forms" style={{ color: 'inherit' }}>21 Forms &amp; Policies</a>
-            <a href="#loss-control-os" style={{ color: 'inherit' }}>Loss Control OS</a>
-            <a href="#pricing" style={{ color: 'inherit' }}>Seat Pricing</a>
-            <a href="#faq" style={{ color: 'inherit' }}>FAQ</a>
+          <nav
+            aria-label="Main"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '12px 24px',
+              fontFamily: 'var(--fh)',
+              fontWeight: 600,
+              fontSize: 14,
+            }}
+          >
+            <a href="#how" className="lp-nav-link">How it works</a>
+            <a href="#who" className="lp-nav-link">Who it&apos;s for</a>
+            <a href="#pricing" className="lp-nav-link">Pricing</a>
+            <a href="#faq" className="lp-nav-link">FAQ</a>
+            <Link href="/portal" className="lp-nav-link">Client Portal</Link>
+            <Link href="/login" className="lp-nav-link">Sign in</Link>
+            <Link href="/login#demo" className="lp-btn lp-btn-gold" style={{ minHeight: 44, padding: '0 20px' }}>
+              Try the demo
+            </Link>
           </nav>
-          <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <Link href="/portal" className="btn btn-sm" style={{ background: 'transparent', borderColor: 'rgba(255,255,255,.35)', color: '#fff' }}>
-              Member Client Portal
-            </Link>
-            <Link href="/field" className="btn btn-sm" style={{ background: 'transparent', borderColor: 'rgba(255,255,255,.35)', color: '#fff' }}>
-              Field Inspector App
-            </Link>
-            <Link href="/login" className="btn btn-sm" style={{ background: '#fff', color: 'var(--ink)' }}>
-              Unified SSO Sign In
-            </Link>
-            <Link href="/signup" className="btn btn-primary btn-sm" style={{ background: 'var(--sand)', borderColor: 'var(--sand)', color: 'var(--ink)' }}>
-              Start Your Consultancy →
-            </Link>
-          </div>
         </div>
       </header>
 
       <main style={{ flex: 1 }}>
-        {/* Hero Section */}
-        <section style={{ borderBottom: '1px solid var(--div)', background: 'linear-gradient(180deg, #fff 0%, var(--bg) 100%)', padding: '56px 24px 48px' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 32, alignItems: 'center' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <Pill kind="solid">{APP_VERSION_TAG} · Dual-Plane EHS &amp; Captive SaaS</Pill>
-                <Pill kind="acc">56 US Jurisdictions · 12 Shield &amp; Specialty Lines</Pill>
+        {/* Hero */}
+        <section style={{ background: '#12322A', color: '#F4F1EA' }}>
+          <div
+            className="lp-wrap"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 56,
+              paddingTop: 72,
+              paddingBottom: 96,
+            }}
+          >
+            <div style={{ flex: '999 1 500px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
+              <div className="lp-eb" style={{ color: '#D89A3E' }}>
+                Inspection &amp; loss-control software
               </div>
-              <h1 style={{ margin: 0, font: '700 clamp(34px, 4.5vw, 52px)/1.03 var(--fh)', letterSpacing: '.02em', textTransform: 'uppercase' }}>
-                Turn Field Audits, Policy Reviews &amp; Captive Scorecards Into 7-Year Immutable Compliance Records.
+              <h1
+                style={{
+                  margin: 0,
+                  fontFamily: 'var(--fh)',
+                  fontWeight: 800,
+                  fontSize: 'clamp(38px, 4.8vw, 62px)',
+                  lineHeight: 1.05,
+                  color: '#F4F1EA',
+                }}
+              >
+                Find the hazard. Prove it got fixed.
               </h1>
-              <p style={{ margin: 0, fontSize: 16, lineHeight: 1.6, color: 'var(--n7)', maxWidth: 650 }}>
-                Purpose-built for <strong>safety consultancies</strong>, <strong>SIG workers&apos; comp captives</strong>, and <strong>multi-site employers</strong> across 12 Shield &amp; Specialty industry lines. Author custom forms &amp; written policy gap analyses, verify live <code>.gov</code> OSHA citations across all 56 US jurisdictions, govern least-privilege RBAC across Platform &amp; Team planes, and deliver audience-tailored reports.
+              <p style={{ margin: 0, fontSize: 19, lineHeight: 1.6, color: '#CFE0D8', maxWidth: 600 }}>
+                The Safety Alchemist turns field audits, policy reviews, and captive scorecards into polished reports
+                and a 7-year compliance record, then follows every finding until it&apos;s closed.
               </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, paddingTop: 4 }}>
-                <Link href="/signup" className="btn btn-primary" style={{ height: 44, padding: '0 22px', fontSize: 13 }}>
-                  Launch Your Consultancy Account
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, paddingTop: 6 }}>
+                <Link href="/login#demo" className="lp-btn lp-btn-gold">
+                  Try the live demo
                 </Link>
-                <Link href="/login" className="btn" style={{ height: 44, padding: '0 20px', fontSize: 13 }}>
-                  Unified SSO &amp; Demo Sign In →
-                </Link>
-                <Link href="/portal" className="btn" style={{ height: 44, padding: '0 18px', fontSize: 13 }}>
-                  View Member Client Portal
+                <Link href="/signup" className="lp-btn lp-btn-outline-light">
+                  Create your account
                 </Link>
               </div>
-              <div className="kicker" style={{ color: 'var(--n6)' }}>
-                Pay only per field seat · Unlimited $0 Team Admins &amp; Viewers · $0 Platform-Attached Support Seats · $0 Client Portals
-              </div>
+              <p style={{ margin: 0, fontSize: 14, color: '#A9C4B8' }}>
+                No sign-up needed for the demo. Admin, viewer, and client portal seats are always free.
+              </p>
             </div>
 
-            {/* Interactive Platform Surface Directory Card */}
-            <Frame className="strong" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--ink)', paddingBottom: 10 }}>
-                <span style={{ font: '700 14px var(--fh)', letterSpacing: '.1em', textTransform: 'uppercase' }}>
-                  Platform Surface Directory · {APP_VERSION_TAG}
-                </span>
-                <Pill kind="verified">Dual-Plane + PWA</Pill>
+            {/* Hero Interactive Inspection Preview Card */}
+            <div style={{ flex: '1 1 390px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  width: '100%',
+                  background: '#1B4337',
+                  borderRadius: 14,
+                  border: '1px solid #2D5A4B',
+                  padding: 18,
+                  boxShadow: '0 18px 40px rgba(0, 0, 0, 0.24)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+                aria-label="Preview of an active safety inspection in The Safety Alchemist"
+              >
+                {/* Preview top bar */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    paddingBottom: 10,
+                    borderBottom: '1px solid rgba(207,224,216,.18)',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 13.5, color: '#F4F1EA' }}>
+                      AGF · Agricultural Field Audit
+                    </div>
+                    <div style={{ fontSize: 12, color: '#A9C4B8' }}>Salinas Cold Storage · CA</div>
+                  </div>
+                  <span
+                    style={{
+                      fontFamily: 'var(--mono)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: '#D89A3E',
+                      background: 'rgba(216,154,62,.14)',
+                      border: '1px solid rgba(216,154,62,.35)',
+                      borderRadius: 6,
+                      padding: '4px 8px',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    18 / 22 items
+                  </span>
+                </div>
+
+                {/* Progress bar */}
+                <div style={{ height: 5, background: 'rgba(244,241,234,.14)', borderRadius: 999, overflow: 'hidden' }}>
+                  <div style={{ width: '82%', height: '100%', background: '#D89A3E', borderRadius: 999 }} />
+                </div>
+
+                {/* Safe row */}
+                <div
+                  style={{
+                    background: 'rgba(11, 32, 25, 0.42)',
+                    border: '1px solid rgba(207,224,216,.14)',
+                    borderRadius: 9,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, color: '#E8F0EC', lineHeight: 1.4 }}>
+                    Shade &amp; potable water stationed within 1/4 mile of harvest crew
+                  </span>
+                  <span
+                    style={{
+                      fontFamily: 'var(--mono)',
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: '.06em',
+                      padding: '3px 8px',
+                      borderRadius: 5,
+                      background: '#1F4A3A',
+                      color: '#E8F0EC',
+                      border: '1px solid #3D7A62',
+                      flex: 'none',
+                    }}
+                  >
+                    SAFE
+                  </span>
+                </div>
+
+                {/* Highlighted Unsafe Finding Card */}
+                <div
+                  style={{
+                    background: '#F7F4EE',
+                    color: '#1E2A26',
+                    borderRadius: 10,
+                    padding: 14,
+                    borderLeft: '4px solid #D89A3E',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 9,
+                  }}
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                    <span
+                      style={{
+                        fontFamily: 'var(--mono)',
+                        fontSize: 10,
+                        fontWeight: 700,
+                        letterSpacing: '.06em',
+                        padding: '3px 8px',
+                        borderRadius: 5,
+                        background: '#9E4F42',
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      UNSAFE
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: 'var(--mono)',
+                        fontSize: 10,
+                        fontWeight: 600,
+                        padding: '3px 8px',
+                        borderRadius: 5,
+                        background: '#EEF3F0',
+                        color: '#12322A',
+                        border: '1px solid #DCE6E0',
+                      }}
+                    >
+                      Cal/OSHA Title 8 §4070(a)
+                    </span>
+                    <span
+                      style={{
+                        marginLeft: 'auto',
+                        fontFamily: 'var(--mono)',
+                        fontSize: 10,
+                        fontWeight: 700,
+                        color: '#8A5A14',
+                      }}
+                    >
+                      Due 14d
+                    </span>
+                  </div>
+                  <div style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 14.5, color: '#12322A', lineHeight: 1.3 }}>
+                    Conveyor #2 V-belt drive missing pinch-point guard
+                  </div>
+                  <div style={{ fontSize: 12, color: '#44504B', lineHeight: 1.45 }}>
+                    Reinstall enclosed metal guard and verify interlock before next shift starts.
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 2 }}>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        background: '#FFFFFF',
+                        border: '1px solid #E4DED2',
+                        borderRadius: 6,
+                        padding: '3px 8px',
+                        color: '#1E2A26',
+                      }}
+                    >
+                      2 annotated photos
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        background: '#FBF2E3',
+                        border: '1px solid #E8C98D',
+                        borderRadius: 6,
+                        padding: '3px 8px',
+                        color: '#855A20',
+                      }}
+                    >
+                      Open · Assigned
+                    </span>
+                  </div>
+                </div>
+
+                {/* Second Safe row */}
+                <div
+                  style={{
+                    background: 'rgba(11, 32, 25, 0.42)',
+                    border: '1px solid rgba(207,224,216,.14)',
+                    borderRadius: 9,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, color: '#E8F0EC', lineHeight: 1.4 }}>
+                    Class ABC extinguisher mounted, unobstructed &amp; current tag
+                  </span>
+                  <span
+                    style={{
+                      fontFamily: 'var(--mono)',
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: '.06em',
+                      padding: '3px 8px',
+                      borderRadius: 5,
+                      background: '#1F4A3A',
+                      color: '#E8F0EC',
+                      border: '1px solid #3D7A62',
+                      flex: 'none',
+                    }}
+                  >
+                    SAFE
+                  </span>
+                </div>
               </div>
-              <p style={{ margin: 0, fontSize: 12.5, color: 'var(--n6)', lineHeight: 1.5 }}>
-                Unified Single Entry Point SSO routes Platform Operators, Tenant Staff, Field Consultants, and Member Contacts into isolated, least-privilege surfaces:
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <Link href="/today" className="frame" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--ink)' }}>
-                  <div>
-                    <div className="kicker" style={{ color: 'var(--acc)' }}>1 · Tenant Workspace Console (/today · /team)</div>
-                    <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 2 }}>Customizable Gems, Forms Builder, User ACLs &amp; 4 Report Modes</div>
-                    <div className="sub">Manage Captive Gems/Portfolios, 3-level hierarchies, custom forms, AI intake &amp; QA review.</div>
-                  </div>
-                  <span style={{ font: '700 13px var(--fh)' }}>OPEN →</span>
-                </Link>
-                <Link href="/field" className="frame" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--ink)' }}>
-                  <div>
-                    <div className="kicker" style={{ color: 'var(--ok)' }}>2 · Multi-Scale Field &amp; Policy Runner (/field)</div>
-                    <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 2 }}>6 Scoring Engines, Quick Capture &amp; Voice-to-Report</div>
-                    <div className="sub">Safe/Unsafe, Policy Gap, 100-Pt LCE, 1–5 Auto, 0–100% RCA Jobsite &amp; 4-Level Maturity.</div>
-                  </div>
-                  <span style={{ font: '700 13px var(--fh)' }}>LAUNCH →</span>
-                </Link>
-                <Link href="/portal" className="frame" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--ink)' }}>
-                  <div>
-                    <div className="kicker" style={{ color: 'var(--warn7)' }}>3 · Customer Member Portal (/portal)</div>
-                    <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 2 }}>Passwordless Abatement &amp; Encrypted Share Links</div>
-                    <div className="sub">Clients view audience-scoped reports, upload proof photos, or sign Risk Assumed in writing.</div>
-                  </div>
-                  <span style={{ font: '700 13px var(--fh)' }}>VIEW →</span>
-                </Link>
-                <Link href="/platform" className="frame" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--ink)' }}>
-                  <div>
-                    <div className="kicker">4 · SaaS Control Plane (/platform)</div>
-                    <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 2 }}>Global User Directory, Least-Privilege ACLs &amp; Master Library</div>
-                    <div className="sub">Attach operators to teams ($0), govern 56-state regulations, master forms &amp; 60-min support sessions.</div>
-                  </div>
-                  <span style={{ font: '700 13px var(--fh)' }}>MANAGE →</span>
-                </Link>
+
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                {['Phone & tablet', 'Works offline', 'Your branding'].map(label => (
+                  <span
+                    key={label}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 999,
+                      background: '#1B4337',
+                      color: '#E8F0EC',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {label}
+                  </span>
+                ))}
               </div>
-            </Frame>
+            </div>
           </div>
         </section>
 
-        {/* Key Platform Benchmarks */}
-        <section style={{ borderBottom: '1px solid var(--div)', background: '#fff', padding: '28px 24px' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto' }} className="stats">
+        {/* At a Glance */}
+        <section aria-label="At a glance" style={{ background: '#FFFFFF', borderBottom: '1px solid #E4DED2' }}>
+          <div
+            className="lp-wrap"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gap: 24,
+              paddingTop: 36,
+              paddingBottom: 36,
+            }}
+          >
             {[
-              ['21', 'Master Forms & Policies', '15 field checklists + 6 written policy gap & captive/RCA scorecards (1,051 items)'],
-              ['56 + 6', 'Jurisdictions & Statutory Repos', 'All 56 US State/Territory OSHA plans + 6 federal repositories with live .gov fetch'],
-              ['12 / 32', 'Industry Lines & Sub-Sectors', '5 Core Shield Lines + 7 Specialty Industries + custom tenant taxonomy builder'],
-              ['7 Years', 'Immutable Record Retention', '14 MySQL 8 triggers lock submitted answers, audit logs & verified citations'],
-              ['$0', 'Admin, Viewer & Portal Seats', 'Free Team Admins, Viewers, Client Portals & Complimentary Platform-Attached seats'],
-            ].map(([v, k, h]) => (
-              <div key={k} className="frame stat">
-                <div className="kicker">{k}</div>
-                <div className="v">{v}</div>
-                <div className="h">{h}</div>
+              ['21', 'ready-to-use audit forms and policy reviews'],
+              ['56 + 6', 'state and territory jurisdictions, plus federal sources'],
+              ['7 years', 'of tamper-proof inspection records'],
+              ['$0', 'for admin, viewer, and client portal seats'],
+            ].map(([value, label]) => (
+              <div key={value}>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 34, color: '#12322A' }}>
+                  {value}
+                </div>
+                <div style={{ fontSize: 14, color: '#44504B', lineHeight: 1.4, marginTop: 2 }}>{label}</div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* NEW IN v0.0.3 CAPABILITY SHOWCASE */}
-        <section id="v003" style={{ padding: '52px 24px', borderBottom: '1px solid var(--div)', background: 'var(--bg)' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
-              <div>
-                <div className="kicker" style={{ color: 'var(--acc)' }}>Release {APP_VERSION_TAG} · Platform &amp; Compliance Expansion</div>
-                <h2 style={{ margin: '4px 0 0', font: '700 30px/1.1 var(--fh)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                  What&apos;s New in The Safety Alchemist {APP_VERSION_TAG}
-                </h2>
-              </div>
-              <Pill kind="ink">53 MySQL 8 Tables · AES-256-GCM Vault · Gemini 3.1 Pro Ready</Pill>
+        {/* Sound Familiar? */}
+        <section style={{ padding: '96px 0 64px' }}>
+          <div className="lp-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760 }}>
+              <div className="lp-eb" style={{ color: '#8A5A14' }}>Sound familiar?</div>
+              <h2 className="lp-h2">The inspection takes an hour. The paperwork takes the rest of the week.</h2>
             </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-              {V003_HIGHLIGHTS.map(item => (
-                <Frame key={item.title} className="strong" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 9 }}>
-                  <div className="kicker" style={{ color: 'var(--acc)' }}>{item.kicker}</div>
-                  <h3 style={{ margin: 0, font: '700 18px/1.2 var(--fh)', textTransform: 'uppercase' }}>{item.title}</h3>
-                  <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--n7)', flex: 1 }}>{item.body}</p>
-                  <Link href={item.href} className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--acc)', paddingTop: 4 }}>
-                    {item.cta}
-                  </Link>
-                </Frame>
-              ))}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24 }}>
+              <div style={{ borderTop: '4px solid #12322A', paddingTop: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <h3 className="lp-ct">Reports built by hand</h3>
+                <p className="lp-cp">
+                  Photos in one place, notes in another, a Word template to stitch it all together after every visit.
+                </p>
+              </div>
+              <div style={{ borderTop: '4px solid #D89A3E', paddingTop: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <h3 className="lp-ct">Findings that disappear</h3>
+                <p className="lp-cp">
+                  A hazard gets written up, the report gets emailed, and nobody can say whether it was ever fixed.
+                </p>
+              </div>
+              <div style={{ borderTop: '4px solid #4B2454', paddingTop: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <h3 className="lp-ct">Records you can&apos;t defend</h3>
+                <p className="lp-cp">
+                  When a carrier, auditor, or claim asks what you found and when, the answer is buried in an inbox.
+                </p>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Demographic Targeting Section */}
-        <section id="demographics" style={{ padding: '52px 24px', background: '#fff', borderBottom: '1px solid var(--div)' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
-            <div>
-              <div className="kicker">Built for High-Compliance Industries, Captives &amp; Advisory Firms</div>
-              <h2 style={{ margin: '4px 0 0', font: '700 30px/1.1 var(--fh)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                Engineered for Every Link in the Safety &amp; Loss-Control Chain
-              </h2>
+        {/* How It Works */}
+        <section id="how" style={{ background: '#FFFFFF', padding: '96px 0' }}>
+          <div className="lp-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 40 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760 }}>
+              <div className="lp-eb" style={{ color: '#8A5A14' }}>How it works</div>
+              <h2 className="lp-h2">Inspect. Report. Close the loop.</h2>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 18 }}>
-              {DEMOGRAPHICS.map(d => (
-                <Frame key={d.title} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div className="kicker" style={{ color: 'var(--a7)' }}>{d.kicker}</div>
-                  <h3 style={{ margin: 0, font: '700 20px/1.15 var(--fh)', textTransform: 'uppercase' }}>{d.title}</h3>
-                  <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55, color: 'var(--n7)', flex: 1 }}>{d.body}</p>
-                  <div style={{ paddingTop: 10, borderTop: '1px solid var(--div2)', font: '600 10px var(--mono)', color: 'var(--ink)', textTransform: 'uppercase' }}>
-                    {d.metrics}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 28 }}>
+              {/* 01 · INSPECT */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div
+                  style={{
+                    width: '100%',
+                    minHeight: 220,
+                    background: '#EEF3F0',
+                    borderRadius: 12,
+                    border: '1px solid #DCE6E0',
+                    padding: 18,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      background: '#FFFFFF',
+                      borderRadius: 10,
+                      border: '1px solid #E4DED2',
+                      padding: 14,
+                      boxShadow: '0 6px 18px rgba(18,50,42,.08)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontFamily: 'var(--mono)', color: '#5C6863' }}>
+                      <span>ITEM 14 · GUARDING</span>
+                      <span style={{ color: '#8A5A14', fontWeight: 700 }}>CA SITE</span>
+                    </div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, fontFamily: 'var(--fh)', color: '#12322A', lineHeight: 1.3 }}>
+                      Belt &amp; pulley nip points enclosed?
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                      <span style={{ textAlign: 'center', padding: '6px 0', borderRadius: 6, border: '1px solid #E4DED2', fontSize: 11.5, color: '#44504B' }}>
+                        Safe
+                      </span>
+                      <span style={{ textAlign: 'center', padding: '6px 0', borderRadius: 6, background: '#9E4F42', color: '#FFFFFF', fontSize: 11.5, fontWeight: 700 }}>
+                        Unsafe ✓
+                      </span>
+                      <span style={{ textAlign: 'center', padding: '6px 0', borderRadius: 6, border: '1px solid #E4DED2', fontSize: 11.5, color: '#44504B' }}>
+                        N/A
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <span style={{ fontFamily: 'var(--mono)', fontSize: 10, background: '#EEF3F0', color: '#12322A', padding: '3px 7px', borderRadius: 5 }}>
+                        29 CFR 1910.212 / §4070
+                      </span>
+                      <span style={{ fontSize: 11, color: '#855A20', background: '#FBF2E3', padding: '3px 7px', borderRadius: 5, fontWeight: 600 }}>
+                        Due in 14 days
+                      </span>
+                    </div>
                   </div>
-                </Frame>
+                </div>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 15, color: '#8A5A14' }}>
+                  01 · INSPECT
+                </div>
+                <h3 className="lp-ct">Walk the site on your phone</h3>
+                <p className="lp-cp">
+                  Mark each item Safe, Unsafe, or N/A. Every Unsafe captures annotated photos, a recommendation, a due
+                  date, and the regulation for that site&apos;s jurisdiction.
+                </p>
+              </div>
+
+              {/* 02 · REPORT */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div
+                  style={{
+                    width: '100%',
+                    minHeight: 220,
+                    background: '#EEF3F0',
+                    borderRadius: 12,
+                    border: '1px solid #DCE6E0',
+                    padding: 18,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      background: '#FFFFFF',
+                      borderRadius: 10,
+                      border: '1px solid #E4DED2',
+                      overflow: 'hidden',
+                      boxShadow: '0 6px 18px rgba(18,50,42,.08)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: '#12322A',
+                        color: '#F4F1EA',
+                        padding: '10px 14px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        borderBottom: '3px solid #D89A3E',
+                      }}
+                    >
+                      <span style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 12 }}>
+                        YOUR BRAND · PDF REPORT
+                      </span>
+                      <span style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 14, color: '#D89A3E' }}>
+                        94 / 100
+                      </span>
+                    </div>
+                    <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {['Client', 'Carrier', 'Board'].map((tab, idx) => (
+                          <span
+                            key={tab}
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              padding: '3px 8px',
+                              borderRadius: 5,
+                              background: idx === 0 ? '#EEF3F0' : 'transparent',
+                              color: idx === 0 ? '#12322A' : '#5C6863',
+                              border: `1px solid ${idx === 0 ? '#12322A' : '#E4DED2'}`,
+                            }}
+                          >
+                            {tab}
+                          </span>
+                        ))}
+                      </div>
+                      <div style={{ borderTop: '1px solid #E4DED2', paddingTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: '#1E2A26' }}>#1 Conveyor guard missing</span>
+                        <span style={{ fontFamily: 'var(--mono)', fontSize: 9.5, padding: '2px 6px', borderRadius: 4, background: '#9E4F42', color: '#fff', fontWeight: 700 }}>
+                          OPEN
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 12, color: '#44504B' }}>#2 Exit signage lit &amp; clear</span>
+                        <span style={{ fontFamily: 'var(--mono)', fontSize: 9.5, padding: '2px 6px', borderRadius: 4, background: '#1F4A3A', color: '#fff', fontWeight: 700 }}>
+                          PASS
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 15, color: '#8A5A14' }}>
+                  02 · REPORT
+                </div>
+                <h3 className="lp-ct">Leave with the report done</h3>
+                <p className="lp-cp">
+                  Polished, branded PDFs are ready when you finish, with scores and findings organized for the client,
+                  the carrier, and your own file.
+                </p>
+              </div>
+
+              {/* 03 · CLOSE THE LOOP */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div
+                  style={{
+                    width: '100%',
+                    minHeight: 220,
+                    background: '#EEF3F0',
+                    borderRadius: 12,
+                    border: '1px solid #DCE6E0',
+                    padding: 18,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      background: '#FFFFFF',
+                      borderRadius: 10,
+                      border: '1px solid #E4DED2',
+                      padding: 14,
+                      boxShadow: '0 6px 18px rgba(18,50,42,.08)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontFamily: 'var(--mono)', fontSize: 10.5, fontWeight: 700, color: '#1F4A3A' }}>
+                        SECURE LINK · NO PASSWORD
+                      </span>
+                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#1F4A3A' }} />
+                    </div>
+                    <div
+                      style={{
+                        background: '#F7F4EE',
+                        border: '1px solid #E4DED2',
+                        borderRadius: 8,
+                        padding: '9px 11px',
+                        fontSize: 12.5,
+                        color: '#1E2A26',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, fontFamily: 'var(--fh)', fontSize: 12.5, color: '#12322A' }}>
+                        Guard installed — photo attached
+                      </span>
+                      <span style={{ fontSize: 11.5, color: '#5C6863' }}>
+                        Submitted by site manager · 2 days early
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: '#44504B' }}>Verified by inspector</span>
+                      <span
+                        style={{
+                          fontFamily: 'var(--mono)',
+                          fontSize: 10,
+                          fontWeight: 700,
+                          padding: '3px 8px',
+                          borderRadius: 5,
+                          background: '#1F4A3A',
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        CLOSED ✓
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 15, color: '#8A5A14' }}>
+                  03 · CLOSE THE LOOP
+                </div>
+                <h3 className="lp-ct">Track every fix to the finish</h3>
+                <p className="lp-cp">
+                  Clients get one secure link, no password needed, to confirm each fix with a photo. Nothing closes
+                  until your inspector signs off.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Who It's For */}
+        <section id="who" style={{ padding: '96px 0' }}>
+          <div className="lp-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 36 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760 }}>
+              <div className="lp-eb" style={{ color: '#8A5A14' }}>Who it&apos;s for</div>
+              <h2 className="lp-h2">Built for the teams who answer for safety.</h2>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
+              {[
+                ['Safety consultancies', "Run every client's audits, reports, and follow-ups from one console, under your own brand."],
+                ['Captives & SIG pools', 'Score members consistently and see loss-control progress across the whole pool.'],
+                ['Agriculture & H-2A employers', 'Keep field, housing, and transport inspections organized across every crew and site.'],
+                ['Multi-site operators', 'Construction, fleet, warehouse, and hospitality teams with one standard across every location.'],
+              ].map(([title, copy]) => (
+                <div
+                  key={title}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: 12,
+                    border: '1px solid #E4DED2',
+                    padding: 28,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <h3 className="lp-ct">{title}</h3>
+                  <p className="lp-cp">{copy}</p>
+                </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 21 Master Inspection Forms, Written Policies & Scorecards Catalog */}
-        <section id="forms" style={{ padding: '52px 24px', borderBottom: '1px solid var(--div)' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
-              <div>
-                <div className="kicker">Master Library · 1,051 Calibrated Items + Custom Form &amp; Policy Builder</div>
-                <h2 style={{ margin: '4px 0 0', font: '700 30px/1.1 var(--fh)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                  21 Ready-to-Run Checklists, Written Policy Gap Analyses &amp; Captive Scorecards
-                </h2>
-              </div>
-              <Link href="/forms" className="btn btn-sm">Open Forms &amp; Written Policy Builder →</Link>
+        {/* Why Switch */}
+        <section style={{ background: '#FFFFFF', padding: '96px 0' }}>
+          <div className="lp-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760 }}>
+              <div className="lp-eb" style={{ color: '#8A5A14' }}>Why switch</div>
+              <h2 className="lp-h2">More than a checklist app.</h2>
             </div>
-            <div className="tbl-wrap">
-              <table className="tbl" style={{ minWidth: 920 }}>
+            <div style={{ overflowX: 'auto', border: '1px solid #E4DED2', borderRadius: 12 }}>
+              <table style={{ width: '100%', minWidth: 720, borderCollapse: 'collapse' }}>
                 <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Template / Policy Name</th>
-                    <th>Shield Line / Target Sector</th>
-                    <th>Items</th>
-                    <th>Scoring Engine</th>
-                    <th>Regulatory &amp; Operational Focus</th>
+                  <tr style={{ background: '#F7F4EE' }}>
+                    <th className="lp-th" style={{ color: '#44504B' }}>&nbsp;</th>
+                    <th className="lp-th" style={{ color: '#44504B' }}>Word, Excel &amp; PDF</th>
+                    <th className="lp-th" style={{ color: '#44504B' }}>Generic checklist apps</th>
+                    <th className="lp-th" style={{ background: '#12322A', color: '#F4F1EA' }}>The Safety Alchemist</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {FORM_CATALOG.map(f => (
-                    <tr key={f.code}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <Pill kind="solid">{f.code}</Pill>
-                          {f.isNew && <Pill kind="acc">v0.0.3</Pill>}
-                        </div>
+                  {COMPARISON_ROWS.map(([feature, manual, generic, ours]) => (
+                    <tr key={feature}>
+                      <td className="lp-td" style={{ fontWeight: 600, color: '#12322A' }}>{feature}</td>
+                      <td className="lp-td" style={{ color: '#44504B' }}>{manual}</td>
+                      <td className="lp-td" style={{ color: '#44504B' }}>{generic}</td>
+                      <td className="lp-td" style={{ background: '#EEF3F0', fontWeight: 600, color: '#12322A' }}>
+                        {ours}
                       </td>
-                      <td style={{ fontWeight: 600 }}>{f.name}</td>
-                      <td>{f.industry}</td>
-                      <td className="num">{f.qs}</td>
-                      <td><Pill kind={f.isNew || f.code === 'BSA' ? 'acc' : 'line'}>{f.scale}</Pill></td>
-                      <td style={{ fontSize: 12.5, color: 'var(--n7)' }}>{f.focus}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -449,235 +814,276 @@ export default function PublicLandingPage() {
           </div>
         </section>
 
-        {/* Loss Control Operating System Section */}
-        <section id="loss-control-os" style={{ padding: '52px 24px', background: '#fff', borderBottom: '1px solid var(--div)' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
-            <div>
-              <div className="kicker">Every Assignment from the Day It Comes In to the Day It Is Billed</div>
-              <h2 style={{ margin: '4px 0 0', font: '700 30px/1.1 var(--fh)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                Complete Loss Control &amp; EHS Consulting Operating System
-              </h2>
+        {/* Pricing */}
+        <section id="pricing" style={{ padding: '96px 0' }}>
+          <div className="lp-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 36 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760 }}>
+              <div className="lp-eb" style={{ color: '#8A5A14' }}>Pricing</div>
+              <h2 className="lp-h2">Pay for inspectors. Everyone else is free.</h2>
+              <p className="lp-cp">Admins, viewers, and your clients&apos; portal access never cost a seat.</p>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-              <Frame style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="kicker" style={{ color: 'var(--acc)' }}>1 · Work Queue &amp; AI Email Intake</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Paste a Carrier Email → Click &ldquo;Read it&rdquo; → Dispatched</div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)', lineHeight: 1.55 }}>
-                  Extracts Carrier Reference, Service Type, Insured, Broker/Program Manager, Site Contact, Approved Fee, and Due Date while keeping the original email side-by-side. Tracks jobs from <code>Received → Scheduled → Visit Done → In QC → Delivered → Billed</code>.
-                </p>
-                <Link href="/work-queue" className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--acc)', marginTop: 4 }}>
-                  Open Work Queue &amp; AI Intake →
-                </Link>
-              </Frame>
-
-              <Frame style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="kicker" style={{ color: 'var(--acc)' }}>2 · 3-Tier Captives, Brokers &amp; Draw-Down Budgets</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Carrier/Captive → Referral Broker → Policyholder</div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)', lineHeight: 1.55 }}>
-                  Manage annual draw-down retainers, fixed-deliverable contracts, and T&amp;M engagements. Track <strong>In Force $</strong>, <strong>Spent to Date</strong>, <strong>Planned</strong>, and line-item Service Plans in real time.
-                </p>
-                <Link href="/engagements" className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--acc)', marginTop: 4 }}>
-                  Explore Engagements &amp; Program Budgets →
-                </Link>
-              </Frame>
-
-              <Frame style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="kicker" style={{ color: 'var(--acc)' }}>3 · Qualification-Aware Staffing</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Who Is Qualified, Free &amp; Certified for the Whole Job</div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)', lineHeight: 1.55 }}>
-                  Filter field staff by required credentials (<code>CSP</code>, <code>CIH</code>, <code>ALCM</code>, <code>ARM</code>, <code>CSR</code>, <code>OSHA 500/510</code>, <code>First Aid/CPR</code>) and verify certification expiration dates cover the entire assignment window.
-                </p>
-                <Link href="/assignments" className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--acc)', marginTop: 4 }}>
-                  Open Qualification Staffing →
-                </Link>
-              </Frame>
-
-              <Frame style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="kicker" style={{ color: 'var(--acc)' }}>4 · Mobile Route &amp; Passwordless Visit Confirmation</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Multi-Stop Navigation &amp; 1-Tap Site Contact Confirm</div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)', lineHeight: 1.55 }}>
-                  Site contacts confirm visits from their email with zero login (<em>&ldquo;Someone will be there&rdquo;</em>, <em>&ldquo;Tell us who to meet&rdquo;</em>, or <em>&ldquo;Time does not work&rdquo;</em>), updating the inspector&rsquo;s mobile route card live.
-                </p>
-                <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
-                  <Link href="/field/route" className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--acc)' }}>
-                    Inspector Route →
-                  </Link>
-                  <Link href="/confirm-visit/demo-confirm-s13" className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
-                    No-Login Confirm Demo ↗
-                  </Link>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 24 }}>
+              {/* Solo */}
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #E4DED2',
+                  borderRadius: 14,
+                  padding: 36,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 14,
+                }}
+              >
+                <h3 className="lp-ct">Solo</h3>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 40, color: '#12322A' }}>
+                  $79
+                  <span style={{ fontSize: 16, fontWeight: 600, color: '#44504B' }}> /inspector/month</span>
                 </div>
-              </Frame>
+                <p className="lp-cp">For independent consultants and single-site safety leads.</p>
+                <Link href="/signup?plan=solo" className="lp-btn lp-btn-outline-dark" style={{ marginTop: 'auto' }}>
+                  Get started
+                </Link>
+              </div>
 
-              <Frame style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="kicker" style={{ color: 'var(--acc)' }}>5 · AI Quick Capture &amp; &ldquo;In the Truck&rdquo; Quick Reports</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Numbered Photos + Voice Dictation → Narrative Report</div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)', lineHeight: 1.55 }}>
-                  Capture photos and voice memos once on the site walk; AI pairs Federal <code>29 CFR</code> + State (<code>Cal/OSHA Title 8</code> / <code>WA DOSH</code>) citations and drafts complete Post-Incident Reviews ready for consultant verification.
-                </p>
-                <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
-                  <Link href="/field/capture" className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--acc)' }}>
-                    AI Quick Capture →
-                  </Link>
-                  <Link href="/field/quick-report" className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
-                    AI Quick Report →
-                  </Link>
+              {/* Multi-Inspector */}
+              <div
+                style={{
+                  background: '#12322A',
+                  color: '#F4F1EA',
+                  borderRadius: 14,
+                  padding: 36,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 14,
+                  borderTop: '6px solid #D89A3E',
+                  boxShadow: '0 14px 30px rgba(18,50,42,.18)',
+                }}
+              >
+                <div className="lp-eb" style={{ color: '#D89A3E', fontSize: 13 }}>Most popular</div>
+                <h3 className="lp-ct" style={{ color: '#F4F1EA' }}>Multi-Inspector</h3>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 40, color: '#D89A3E' }}>
+                  $69
+                  <span style={{ fontSize: 16, fontWeight: 600, color: '#CFE0D8' }}> /inspector/month</span>
                 </div>
-              </Frame>
+                <p className="lp-cp" style={{ color: '#CFE0D8' }}>
+                  For teams of 2–9 inspectors sharing clients, forms, and reports.
+                </p>
+                <Link href="/signup?plan=professional" className="lp-btn lp-btn-gold" style={{ marginTop: 'auto' }}>
+                  Get started
+                </Link>
+              </div>
 
-              <Frame style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="kicker" style={{ color: 'var(--acc)' }}>6 · Gemini 3.1 Pro, AWS Bedrock, Azure &amp; ElevenLabs</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>AES-256-GCM Vault, Receipt OCR &amp; Safe Billing CSV</div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)', lineHeight: 1.55 }}>
-                  Route each of the 6 AI workflows independently across <strong>Gemini 3.1 Pro</strong>, <strong>AWS Bedrock (Qwen / Nova)</strong>, <strong>Azure AI Foundry</strong>, and <strong>ElevenLabs Scribe/Flash</strong>, with AES-256-GCM encrypted tenant API keys and formula-sanitized CSV exports.
-                </p>
-                <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
-                  <Link href="/timesheets" className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--acc)' }}>
-                    Timesheets &amp; Billing CSV →
-                  </Link>
-                  <Link href="/settings/ai" className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
-                    Multi-Cloud AI Router →
-                  </Link>
+              {/* Enterprise */}
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #E4DED2',
+                  borderRadius: 14,
+                  padding: 36,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 14,
+                }}
+              >
+                <h3 className="lp-ct">Enterprise, Captive &amp; SIG</h3>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 40, color: '#12322A' }}>
+                  Custom
                 </div>
-              </Frame>
+                <p className="lp-cp">For 10+ field seats, pools, and white-label programs.</p>
+                <Link href="/signup?plan=enterprise" className="lp-btn lp-btn-outline-dark" style={{ marginTop: 'auto' }}>
+                  Talk to us
+                </Link>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Architectural Advantage & Comparison */}
-        <section id="architecture" style={{ padding: '52px 24px', borderBottom: '1px solid var(--div)' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
-            <div>
-              <div className="kicker">Why Consultancies &amp; Captives Switch to The Safety Alchemist</div>
-              <h2 style={{ margin: '4px 0 0', font: '700 30px/1.1 var(--fh)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                Purpose-Built Compliance Architecture vs. Generic Form Builders
-              </h2>
-            </div>
-            <div className="tbl-wrap">
-              <table className="tbl" style={{ minWidth: 820 }}>
-                <thead>
-                  <tr>
-                    <th>Capability</th>
-                    <th>The Safety Alchemist ({APP_VERSION_TAG})</th>
-                    <th>Generic Checklist Apps</th>
-                    <th>Word / Excel / PDFs</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[
-                    ['Dual-Plane Least-Privilege RBAC & SSO', 'Isolated Platform & Team ACL matrices + $0 attached ops', 'Flat workspace roles only', 'Shared folder permissions'],
-                    ['56-State OSHA Citation & Live .gov Verify', '56 jurisdictions + 6 repos with live .gov fetch & superseding', 'Manual copy-paste or static text', 'Manual lookup every report'],
-                    ['Custom Forms, Policy Gap & Captive Scorecards', '21 master templates + scratch/clone builder across 6 scales', 'Basic pass/fail checklists only', 'Disconnected spreadsheets'],
-                    ['7-Year Audit Immutability & Citation Retention', '14 MySQL 8 triggers lock submitted answers & verified rules', 'Editable anytime; overwrites history', 'Uncontrolled file versions'],
-                    ['Multi-Audience Executive Deliverables', '4 live report modes (Board 30-Day, Broker, Redacted, Full)', 'Single static export', 'Manual copy-edit per recipient'],
-                    ['Admin, Viewer & Client Portal Licensing', '100% Free ($0 Team Admins, Viewers & Magic-Link Portals)', 'Charged per user seat', 'Lost in email threads'],
-                  ].map(([cap, sa, gen, doc]) => (
-                    <tr key={cap}>
-                      <td style={{ fontWeight: 600 }}>{cap}</td>
-                      <td style={{ color: 'var(--ok)', fontWeight: 600 }}>✓ {sa}</td>
-                      <td style={{ color: 'var(--n6)' }}>{gen}</td>
-                      <td style={{ color: 'var(--n6)' }}>{doc}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        {/* Transparent Seat Pricing */}
-        <section id="pricing" style={{ padding: '52px 24px', background: '#fff', borderBottom: '1px solid var(--div)' }}>
-          <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
-            <div>
-              <div className="kicker">Predictable Per-Inspector Economics</div>
-              <h2 style={{ margin: '4px 0 0', font: '700 30px/1.1 var(--fh)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                You Only Pay for People Who Run Inspections in the Field
-              </h2>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
-              <Frame style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div className="kicker">Solo Consultant</div>
-                <div style={{ font: '700 34px/1 var(--fh)' }}>$79 <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--n6)' }}>/ inspector seat / mo</span></div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)' }}>For independent safety consultants and fractional EHS advisors.</p>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7, flex: 1 }}>
-                  <li>1 Owner / Field Inspector seat</li>
-                  <li>All 21 Master Forms, Policies &amp; Scorecards (1,051 items)</li>
-                  <li>56-State OSHA Engine + custom form builder</li>
-                  <li>Unlimited Members, sites &amp; magic-link portals</li>
-                </ul>
-                <Link href="/signup?plan=solo" className="btn">Start Solo Account →</Link>
-              </Frame>
-
-              <Frame className="strong" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="kicker" style={{ color: 'var(--acc)' }}>Multi-Inspector Consultancy</span>
-                  <Pill kind="acc">Most Popular</Pill>
+        {/* Built by Safety People */}
+        <section style={{ background: '#FFFFFF', padding: '88px 0' }}>
+          <div className="lp-wrap" style={{ display: 'flex', flexWrap: 'wrap', gap: 48, alignItems: 'center' }}>
+            <div style={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+              <div
+                style={{
+                  flex: '1 1 150px',
+                  background: '#EEF3F0',
+                  border: '1px solid #DCE6E0',
+                  borderRadius: 12,
+                  padding: 24,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                  gap: 10,
+                }}
+              >
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: 72,
+                    height: 72,
+                    borderRadius: '50%',
+                    background: '#12322A',
+                    color: '#D89A3E',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontFamily: 'var(--fh)',
+                    fontWeight: 800,
+                    fontSize: 24,
+                    letterSpacing: '.02em',
+                  }}
+                >
+                  LT
                 </div>
-                <div style={{ font: '700 34px/1 var(--fh)' }}>$69 <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--n6)' }}>/ inspector seat / mo</span></div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)' }}>For regional safety firms, loss-control groups, and multi-site teams.</p>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7, flex: 1 }}>
-                  <li>Up to 2 Owners + unlimited Supervisors &amp; Consultants</li>
-                  <li><strong>Unlimited $0 Team Admin &amp; Viewer seats</strong></li>
-                  <li>Least-Privilege User ACLs, Crew Scoping &amp; Custom Taxonomies</li>
-                  <li>4 Multi-Audience Report Modes &amp; Custom Domain Branding</li>
-                </ul>
-                <Link href="/signup?plan=professional" className="btn btn-primary">Provision Consultancy →</Link>
-              </Frame>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 16, color: '#12322A' }}>
+                  Lindsey Turner
+                </div>
+                <div style={{ fontSize: 12.5, color: '#44504B', lineHeight: 1.4 }}>
+                  Co-Founder · Safety &amp; Risk
+                  <span style={{ display: 'block', fontSize: 11.5, color: '#5C6863', marginTop: 2 }}>
+                    12+ yrs · 200+ companies/yr
+                  </span>
+                </div>
+              </div>
 
-              <Frame style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div className="kicker">Enterprise / Captive / SIG Pool</div>
-                <div style={{ font: '700 34px/1 var(--fh)' }}>Custom <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--n6)' }}>10+ field seats</span></div>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--n6)' }}>For workers&apos; comp captives, SIG pools, trade associations, and national EHS teams.</p>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7, flex: 1 }}>
-                  <li>Customizable SIG &ldquo;Gems&rdquo; + 3-Level Corporate Hierarchy</li>
-                  <li>4-Tier Captive Watchlist &amp; 30-Day Board Mandate Reports</li>
-                  <li>Enterprise OIDC / SAML SSO &amp; Verified Custom SMTP</li>
-                  <li>7-year immutable archival SLA &amp; dedicated onboarding</li>
-                </ul>
-                <Link href="/signup?plan=enterprise" className="btn">Configure Enterprise Tenant →</Link>
-              </Frame>
+              <div
+                style={{
+                  flex: '1 1 150px',
+                  background: '#EEF3F0',
+                  border: '1px solid #DCE6E0',
+                  borderRadius: 12,
+                  padding: 24,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                  gap: 10,
+                }}
+              >
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: 72,
+                    height: 72,
+                    borderRadius: '50%',
+                    background: '#4B2454',
+                    color: '#F4F1EA',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontFamily: 'var(--fh)',
+                    fontWeight: 800,
+                    fontSize: 24,
+                    letterSpacing: '.02em',
+                  }}
+                >
+                  ET
+                </div>
+                <div style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 16, color: '#12322A' }}>
+                  Eric Turner
+                </div>
+                <div style={{ fontSize: 12.5, color: '#44504B', lineHeight: 1.4 }}>
+                  Co-Founder &amp; CTO
+                  <span style={{ display: 'block', fontSize: 11.5, color: '#5C6863', marginTop: 2 }}>
+                    Platform &amp; Security
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ flex: '999 1 460px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="lp-eb" style={{ color: '#8A5A14' }}>Built by safety people</div>
+              <h2 className="lp-h2">Designed by someone who&apos;s done the paperwork.</h2>
+              <p className="lp-cp">
+                The Safety Alchemist comes from The Task Alchemist, LLC. Co-founder Lindsey Turner spent 12+ years in
+                workplace safety and risk management, producing training and compliance documentation for 200+ companies
+                a year across 27 industries. Co-founder and CTO Eric Turner builds the platform.
+              </p>
             </div>
           </div>
         </section>
 
-        {/* Structured FAQ for SEO & AI / GEO Engines */}
-        <section id="faq" style={{ padding: '52px 24px' }}>
-          <div style={{ maxWidth: 1000, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div>
-              <div className="kicker">Frequently Asked Questions</div>
-              <h2 style={{ margin: '4px 0 0', font: '700 30px/1.1 var(--fh)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                Compliance, Dual-Plane RBAC &amp; Technical Architecture
-              </h2>
+        {/* FAQ */}
+        <section id="faq" className="lp-faq" style={{ padding: '96px 0' }}>
+          <div className="lp-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 28, maxWidth: 900 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="lp-eb" style={{ color: '#8A5A14' }}>FAQ</div>
+              <h2 className="lp-h2">Questions before you try it.</h2>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {FAQS.map(f => (
-                <Frame key={f.q} style={{ padding: '16px 20px' }}>
-                  <h3 style={{ margin: '0 0 6px', font: '700 17px/1.25 var(--fh)', letterSpacing: '.02em', textTransform: 'uppercase' }}>{f.q}</h3>
-                  <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: 'var(--n7)' }}>{f.a}</p>
-                </Frame>
+              {FAQS.map(faq => (
+                <details key={faq.q} open={faq.open}>
+                  <summary>{faq.q}</summary>
+                  <p className="lp-cp" style={{ marginBottom: 20 }}>{faq.a}</p>
+                </details>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Final CTA */}
+        <section id="start" style={{ background: '#12322A', color: '#F4F1EA', padding: '96px 0' }}>
+          <div
+            className="lp-wrap"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: 20,
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                fontFamily: 'var(--fh)',
+                fontWeight: 800,
+                fontSize: 'clamp(30px, 3.6vw, 46px)',
+                lineHeight: 1.1,
+                maxWidth: 820,
+                color: '#F4F1EA',
+              }}
+            >
+              See your next inspection done before you leave the site.
+            </h2>
+            <p style={{ margin: 0, fontSize: 18, color: '#CFE0D8' }}>
+              Try the live demo. No sign-up, no credit card.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14, paddingTop: 6 }}>
+              <Link href="/login#demo" className="lp-btn lp-btn-gold">
+                Try the live demo
+              </Link>
+              <Link href="/signup" className="lp-btn lp-btn-outline-light">
+                Create your account
+              </Link>
             </div>
           </div>
         </section>
       </main>
 
       {/* Footer */}
-      <footer style={{ background: 'var(--ink)', color: 'rgba(255,255,255,.7)', padding: '36px 24px', borderTop: '1px solid rgba(255,255,255,.15)' }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 24, alignItems: 'center' }}>
-          <div>
-            <div style={{ font: '700 16px var(--fh)', color: '#fff', letterSpacing: '.05em', textTransform: 'uppercase' }}>
-              The Safety Alchemist · {APP_VERSION_TAG}
-            </div>
-            <div style={{ fontSize: 12, marginTop: 4 }}>
-              Multi-Tenant EHS, Captive Loss-Control &amp; 56-State OSHA Compliance Platform · Dual-Plane Least-Privilege RBAC · 7-Year Immutable Architecture
-            </div>
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12.5 }}>
-            <Link href="/signup" style={{ color: '#fff' }}>New Consultancy Signup</Link>
-            <Link href="/login" style={{ color: '#fff' }}>Unified SSO Sign In</Link>
-            <Link href="/portal" style={{ color: '#fff' }}>Member Client Portal</Link>
-            <Link href="/field" style={{ color: '#fff' }}>Field Inspector App</Link>
-            <Link href="/today" style={{ color: '#fff' }}>Workspace Console</Link>
-            <Link href="/platform" style={{ color: '#fff' }}>Platform Control Plane</Link>
+      <footer style={{ background: '#0B2019', color: '#A9C4B8', padding: '40px 0' }}>
+        <div className="lp-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 16, fontSize: 13, lineHeight: 1.6 }}>
+          <p style={{ margin: 0 }}>
+            The Safety Alchemist is a product of The Task Alchemist, LLC. It supports your team&apos;s own inspection
+            program and does not replace guidance from a licensed safety professional.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
+            <span>© 2026 The Task Alchemist, LLC</span>
+            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <Link href="/portal" className="lp-footer-link">Client Portal</Link>
+              <span>·</span>
+              <Link href="/login" className="lp-footer-link">Sign In</Link>
+              <span>·</span>
+              <Link href="/privacy" className="lp-footer-link">Privacy</Link>
+              <span>·</span>
+              <Link href="/terms" className="lp-footer-link">Terms of Service</Link>
+              <span>·</span>
+              <a href="https://thetaskalchemist.com" target="_blank" rel="noopener noreferrer" className="lp-footer-link">
+                thetaskalchemist.com
+              </a>
+            </span>
           </div>
         </div>
       </footer>

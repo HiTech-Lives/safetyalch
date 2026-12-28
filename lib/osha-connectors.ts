@@ -16,7 +16,7 @@ import {
   validateForm300A,
 } from './osha-catalog';
 
-const USER_AGENT = 'SafetyAlchemist-OshaConnector/0.0.4 (+https://safetyalchemist.com)';
+const USER_AGENT = 'SafetyAlchemist-OshaConnector/0.0.5 (+https://safetyalchemist.com)';
 
 function parseEnvModules(): Partial<Record<OshaModuleKey, { enabled: boolean }>> {
   const raw = process.env.OSHA_ENABLED_MODULES;

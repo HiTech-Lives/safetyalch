@@ -18,7 +18,7 @@ export default async function FieldCapturePage({
     listMembers(s),
     listWorkJobs(s),
   ]);
-  const accent = tenant.brand_scopes?.app ? guardAccent(tenant.accent) : '#4b2454';
+  const accent = tenant.brand_scopes?.app ? guardAccent(tenant.accent) : '#12322a';
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', flexDirection: 'column', ['--acc' as string]: accent }}>

@@ -498,7 +498,7 @@ export async function POST(req: Request) {
     const password = String(body.password || '');
     const customDomain = String(body.customDomain || '').trim().toLowerCase() || null;
     const emailSender = String(body.emailSender || '').trim().toLowerCase() || null;
-    const accent = /^#[0-9a-fA-F]{6}$/.test(String(body.accent || '')) ? String(body.accent) : '#4b2454';
+    const accent = /^#[0-9a-fA-F]{6}$/.test(String(body.accent || '')) ? String(body.accent) : '#12322a';
     const seats = Math.max(1, Math.min(100, Number(body.seats) || 1));
     const plan = ['solo', 'professional', 'enterprise'].includes(body.plan) ? body.plan : 'professional';
     const groupPreset = ['breckpoint_sig_rsa', 'standard_consultancy', 'blank'].includes(body.groupPreset)

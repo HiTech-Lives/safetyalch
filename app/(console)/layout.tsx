@@ -21,7 +21,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   if (!s && ps) {
     const workspaces = await listUserWorkspaces(ps.user.email);
     return (
-      <div className="shell" style={{ ['--acc' as string]: '#241f1c' }}>
+      <div className="shell" style={{ ['--acc' as string]: '#12322a' }}>
         <Sidebar
           tenantId="__platform__"
           tenantName="SaaS Control Plane"
@@ -52,7 +52,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     listUserWorkspaces(ps?.user.email || teamSess.user.email),
   ]);
   const overdue = recs.filter(r => recState(r.status, r.due_on) === 'overdue').length;
-  const accent = tenant.brand_scopes?.app ? guardAccent(tenant.accent) : '#4b2454';
+  const accent = tenant.brand_scopes?.app ? guardAccent(tenant.accent) : '#12322a';
 
   return (
     <div className="shell" style={{ ['--acc' as string]: accent }}>

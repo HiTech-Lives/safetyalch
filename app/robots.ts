@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: ['*', 'GPTBot', 'OAI-SearchBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended'],
-        allow: ['/', '/login', '/signup', '/portal'],
+        allow: ['/', '/login', '/signup', '/portal', '/privacy', '/terms'],
         disallow: [
           '/api/',
           '/today',
