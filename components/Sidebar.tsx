@@ -16,6 +16,7 @@ type Props = {
   role: Role;
   platformOnlyRole: string | null;
   isPlatformAdmin: boolean;
+  hasPlatformSession?: boolean;
   canManageTeam: boolean;
   canManageBrand: boolean;
   canManageTaxonomy: boolean;
@@ -35,6 +36,7 @@ export default function Sidebar({
   role,
   platformOnlyRole,
   isPlatformAdmin,
+  hasPlatformSession = false,
   canManageTeam,
   canManageBrand,
   canManageTaxonomy,
@@ -49,6 +51,8 @@ export default function Sidebar({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
+  const [switching, setSwitching] = useState(false);
+  const [switchErr, setSwitchErr] = useState<string | null>(null);
 
   useEffect(() => {
     const saved = (typeof window !== 'undefined' && localStorage.getItem('sa_font_scale')) as 'sm' | 'md' | 'lg' | null;
@@ -128,20 +132,33 @@ export default function Sidebar({
       ];
 
   async function handleWorkspaceSwitch(val: string) {
-    if (!val) return;
+    if (!val || switching) return;
+    setSwitching(true);
+    setSwitchErr(null);
     const payload =
       val === '__platform__'
         ? { action: 'switch_workspace', target: 'platform' }
         : { action: 'switch_workspace', tenantId: val };
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const body = await res.json();
-    if (res.ok && body.redirectTo) {
-      router.push(body.redirectTo);
-      router.refresh();
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && body?.redirectTo) {
+        window.location.assign(body.redirectTo);
+        return;
+      }
+      if (body?.redirectTo) {
+        window.location.assign(body.redirectTo);
+        return;
+      }
+      setSwitchErr(body?.error || `Workspace switch failed (HTTP ${res.status}).`);
+      setSwitching(false);
+    } catch {
+      setSwitchErr('Network error while switching workspaces. Please try again.');
+      setSwitching(false);
     }
   }
 
@@ -151,9 +168,8 @@ export default function Sidebar({
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action: 'exit_impersonation' }),
     });
-    const body = await res.json();
-    router.push(body.redirectTo || '/platform');
-    router.refresh();
+    const body = await res.json().catch(() => ({}));
+    window.location.assign(body?.redirectTo || '/platform');
   }
 
   async function signOut() {
@@ -162,8 +178,7 @@ export default function Sidebar({
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action: 'logout' }),
     });
-    router.push('/login');
-    router.refresh();
+    window.location.assign('/login');
   }
 
   async function demoSwitchRole(nextRole: string) {
@@ -230,9 +245,12 @@ export default function Sidebar({
         {/* Unified SSO Workspace Switcher (scoped strictly to user's verified memberships) */}
         {totalWorkspaces > 1 && (
           <div style={{ padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-            <div className="kicker" style={{ color: 'rgba(255,255,255,.45)', marginBottom: 4 }}>Switch Plane / Workspace</div>
+            <div className="kicker" style={{ color: 'rgba(255,255,255,.45)', marginBottom: 4 }}>
+              {switching ? 'Switching Workspace…' : 'Switch Plane / Workspace'}
+            </div>
             <select
               value={path.startsWith('/platform') ? '__platform__' : tenantId}
+              disabled={switching}
               onChange={e => handleWorkspaceSwitch(e.target.value)}
               aria-label="Workspace Switcher"
               style={{
@@ -242,6 +260,8 @@ export default function Sidebar({
                 color: '#fff',
                 font: '600 10.5px var(--mono)',
                 padding: '5px 6px',
+                opacity: switching ? 0.6 : 1,
+                cursor: switching ? 'wait' : 'pointer',
               }}
             >
               {workspaces.platform && (
@@ -255,6 +275,23 @@ export default function Sidebar({
                 </option>
               ))}
             </select>
+            {switchErr && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: 6,
+                  padding: '6px 8px',
+                  fontSize: 11,
+                  lineHeight: 1.35,
+                  background: '#7C3B31',
+                  border: '1px solid rgba(255,255,255,.28)',
+                  color: '#fff',
+                  borderRadius: 5,
+                }}
+              >
+                {switchErr}
+              </div>
+            )}
           </div>
         )}
 
@@ -266,7 +303,15 @@ export default function Sidebar({
                 <Link
                   key={href}
                   href={href}
-                  onClick={() => setOpen(false)}
+                  onClick={e => {
+                    if (href === '/platform' && !isPlatformOnly && !hasPlatformSession) {
+                      e.preventDefault();
+                      setOpen(false);
+                      handleWorkspaceSwitch('__platform__');
+                      return;
+                    }
+                    setOpen(false);
+                  }}
                   className={'nav-item' + (path === href || (href !== '/today' && path.startsWith(href)) ? ' on' : '')}
                 >
                   {label}

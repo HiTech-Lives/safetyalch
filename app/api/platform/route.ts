@@ -315,6 +315,7 @@ export async function POST(req: Request) {
          VALUES (?,?,?,?,?,'active')`,
         [id, name, email, hashPassword(password), role]
       );
+      await q('UPDATE users SET is_platform_admin=1 WHERE LOWER(email)=?', [email]);
 
       let appliedOverrides = 0;
       for (const [permKey, effect] of Object.entries(overrides)) {
@@ -421,6 +422,11 @@ export async function POST(req: Request) {
         await q('UPDATE platform_sessions SET revoked_at=? WHERE platform_user_id=? AND revoked_at IS NULL', [nowSql(), id]);
       }
 
+      if (nextEmail !== existing.email.toLowerCase()) {
+        await q('UPDATE users SET is_platform_admin=0 WHERE LOWER(email)=?', [existing.email.toLowerCase()]);
+      }
+      await q('UPDATE users SET is_platform_admin=? WHERE LOWER(email)=?', [nextStatus === 'active' ? 1 : 0, nextEmail]);
+
       await platformAudit(ps.platformUserId, 'platform_user.updated', null, 'platform_user', id, {
         name: nextName,
         email: nextEmail,
@@ -461,6 +467,7 @@ export async function POST(req: Request) {
       if ((impCount?.n ?? 0) > 0) {
         await q("UPDATE platform_users SET status='suspended' WHERE id=?", [id]);
         await q('UPDATE platform_sessions SET revoked_at=? WHERE platform_user_id=? AND revoked_at IS NULL', [nowSql(), id]);
+        await q('UPDATE users SET is_platform_admin=0 WHERE LOWER(email)=?', [existing.email.toLowerCase()]);
         await platformAudit(ps.platformUserId, 'platform_user.suspended_for_audit_retention', null, 'platform_user', id, {
           email: existing.email,
           historicalSupportSessions: impCount?.n,
@@ -474,6 +481,7 @@ export async function POST(req: Request) {
       await q('DELETE FROM platform_user_acl WHERE platform_user_id=?', [id]);
       await q('DELETE FROM platform_sessions WHERE platform_user_id=?', [id]);
       await q('DELETE FROM platform_users WHERE id=?', [id]);
+      await q('UPDATE users SET is_platform_admin=0 WHERE LOWER(email)=?', [existing.email.toLowerCase()]);
       await platformAudit(ps.platformUserId, 'platform_user.deleted', null, 'platform_user', id, {
         name: existing.name,
         email: existing.email,

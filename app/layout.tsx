@@ -4,6 +4,10 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'The Safety Alchemist',
   description: 'Inspection & loss-control software by The Task Alchemist, LLC',
+  icons: {
+    icon: '/favicon.ico',
+    shortcut: '/favicon.ico',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

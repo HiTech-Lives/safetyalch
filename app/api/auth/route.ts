@@ -31,7 +31,7 @@ import {
 import { listUserWorkspaces } from '@/lib/queries';
 
 const TEAM_MAX_AGE = 7 * 86400; // 7 days
-const PLAT_MAX_AGE = 12 * 3600; // 12 hours
+const PLAT_MAX_AGE = 7 * 86400; // 7 days (matches TEAM_MAX_AGE for dual-plane SSO parity)
 
 async function applyGroupPreset(tenantId: string, presetKey: string) {
   try {
@@ -385,15 +385,67 @@ export async function POST(req: Request) {
     }
 
     if (body.target === 'platform') {
+      let activePlatId = platSess?.platformUserId ?? null;
+      let activePlatEmail = platSess?.user.email ?? null;
+
       if (!platSess) {
-        return NextResponse.json({ error: 'No active Platform Operator session for this account.' }, { status: 403 });
+        if (!teamSess || teamSess.impersonation) {
+          return NextResponse.json(
+            { error: 'Platform Operator sign-in required.', redirectTo: '/login?next=/platform' },
+            { status: 401 }
+          );
+        }
+
+        const [platOp, teamUserRow] = await Promise.all([
+          one<any>("SELECT * FROM platform_users WHERE LOWER(email)=LOWER(?) AND status='active' LIMIT 1", [
+            teamSess.user.email,
+          ]),
+          one<any>("SELECT id, email, mfa_enabled, is_platform_admin FROM users WHERE id=? AND status='active' LIMIT 1", [
+            teamSess.user.id,
+          ]),
+        ]);
+
+        if (!platOp) {
+          return NextResponse.json({ error: 'No active Platform Operator account exists for this identity.' }, { status: 403 });
+        }
+
+        if (Boolean(platOp.mfa_enabled && platOp.mfa_totp_secret_enc) && !Boolean(teamUserRow?.mfa_enabled)) {
+          return NextResponse.json(
+            {
+              error: 'Two-factor authentication is required for the Platform Control Plane.',
+              redirectTo: '/login?next=/platform',
+            },
+            { status: 401 }
+          );
+        }
+
+        const rawPlat = generateOpaqueToken();
+        await q(
+          `INSERT INTO platform_sessions (id, platform_user_id, token_hash, ip_address, user_agent, expires_at)
+           VALUES (?,?,?,?,?,?)`,
+          [randomUUID(), platOp.id, sha256Hex(rawPlat), ip, ua, nowSql(PLAT_MAX_AGE * 1000)]
+        );
+        jar.set(PLATFORM_SESSION_COOKIE, rawPlat, sessionCookieOptions(PLAT_MAX_AGE));
+        await q('UPDATE users SET is_platform_admin=1 WHERE LOWER(email)=LOWER(?)', [platOp.email]);
+        await platformAudit(platOp.id, 'platform.workspace_switched', teamSess.tenantId, 'platform_user', platOp.id, {
+          email: platOp.email,
+          fromTenantId: teamSess.tenantId,
+        });
+        activePlatId = platOp.id;
+        activePlatEmail = platOp.email;
       }
+
       const oldTeamRaw = jar.get(TEAM_SESSION_COOKIE)?.value;
       if (oldTeamRaw) {
         await q('UPDATE user_sessions SET revoked_at=? WHERE token_hash=?', [nowSql(), sha256Hex(oldTeamRaw)]);
         jar.delete(TEAM_SESSION_COOKIE);
       }
-      return NextResponse.json({ ok: true, redirectTo: '/platform', workspaces: await listUserWorkspaces(verifiedEmail) });
+      return NextResponse.json({
+        ok: true,
+        redirectTo: '/platform',
+        workspaces: await listUserWorkspaces(activePlatEmail || verifiedEmail),
+        platformUserId: activePlatId,
+      });
     }
 
     const targetTenantId = String(body.tenantId || '');
@@ -460,6 +512,11 @@ export async function POST(req: Request) {
         String(body.platformEmail),
       ]);
       if (!pu) return NextResponse.json({ error: 'Demo platform operator not found.' }, { status: 404 });
+      const oldTeamRaw = jar.get(TEAM_SESSION_COOKIE)?.value;
+      if (oldTeamRaw) {
+        await q('UPDATE user_sessions SET revoked_at=? WHERE token_hash=?', [nowSql(), sha256Hex(oldTeamRaw)]);
+      }
+      jar.delete(TEAM_SESSION_COOKIE);
       const rawPlat = generateOpaqueToken();
       await q(
         `INSERT INTO platform_sessions (id, platform_user_id, token_hash, ip_address, user_agent, expires_at)
@@ -471,11 +528,40 @@ export async function POST(req: Request) {
     }
 
     const userId = String(body.userId || '');
-    const u = await one<any>(
-      "SELECT u.* FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id=? AND u.status='active' AND t.status <> 'suspended'",
-      [userId]
-    );
+    let u = userId
+      ? await one<any>(
+          "SELECT u.* FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id=? AND u.status='active' AND t.status <> 'suspended'",
+          [userId]
+        )
+      : null;
+    if (!u && body.email) {
+      u = await one<any>(
+        "SELECT u.* FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE LOWER(u.email)=LOWER(?) AND u.status='active' AND t.status <> 'suspended' ORDER BY u.created_at LIMIT 1",
+        [String(body.email)]
+      );
+    }
     if (!u) return NextResponse.json({ error: 'Demo user not found.' }, { status: 404 });
+
+    const oldPlatRaw = jar.get(PLATFORM_SESSION_COOKIE)?.value;
+    if (oldPlatRaw) {
+      await q('UPDATE platform_sessions SET revoked_at=? WHERE token_hash=?', [nowSql(), sha256Hex(oldPlatRaw)]);
+    }
+    jar.delete(PLATFORM_SESSION_COOKIE);
+
+    const linkedPlat = await one<any>(
+      "SELECT * FROM platform_users WHERE LOWER(email)=LOWER(?) AND status='active' LIMIT 1",
+      [u.email]
+    );
+    if (linkedPlat) {
+      const rawPlat = generateOpaqueToken();
+      await q(
+        `INSERT INTO platform_sessions (id, platform_user_id, token_hash, ip_address, user_agent, expires_at)
+         VALUES (?,?,?,?,?,?)`,
+        [randomUUID(), linkedPlat.id, sha256Hex(rawPlat), ip, ua, nowSql(PLAT_MAX_AGE * 1000)]
+      );
+      jar.set(PLATFORM_SESSION_COOKIE, rawPlat, sessionCookieOptions(PLAT_MAX_AGE));
+    }
+
     const rawTeam = generateOpaqueToken();
     await q(
       `INSERT INTO user_sessions (id, tenant_id, user_id, token_hash, ip_address, user_agent, expires_at)
@@ -528,6 +614,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'That custom domain is already registered.' }, { status: 409 });
     }
 
+    const [existingPlat, existingUsers] = await Promise.all([
+      one<any>('SELECT id, password_hash, status FROM platform_users WHERE LOWER(email)=? LIMIT 1', [email]),
+      q<any>('SELECT id, password_hash FROM users WHERE LOWER(email)=? AND password_hash IS NOT NULL', [email]),
+    ]);
+    let curPlatForSignup: Awaited<ReturnType<typeof getOptionalPlatformSession>> = null;
+    if (existingPlat || existingUsers.length > 0) {
+      const [curTeam, curPlat] = await Promise.all([getOptionalSession(), getOptionalPlatformSession()]);
+      curPlatForSignup = curPlat;
+      const ownsViaSession =
+        curPlat?.user.email.toLowerCase() === email ||
+        (!curTeam?.impersonation && curTeam?.user.email.toLowerCase() === email);
+      const ownsViaPassword = Boolean(
+        (existingPlat && verifyPassword(password, existingPlat.password_hash)) ||
+          existingUsers.some(u => verifyPassword(password, u.password_hash))
+      );
+      if (!ownsViaSession && !ownsViaPassword) {
+        return NextResponse.json(
+          {
+            error:
+              'An account with this email already exists. Please sign in first or use your existing account password to create an additional workspace.',
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const isActivePlatIdentity = existingPlat?.status === 'active';
     const tenantId = 't_' + randomBytes(6).toString('hex');
     const userId = 'u_' + randomBytes(6).toString('hex');
     const scopes = JSON.stringify({ app: true, reports: true, email: true, portal: true, signin: true });
@@ -540,8 +653,8 @@ export async function POST(req: Request) {
 
     await q(
       `INSERT INTO users (id, tenant_id, name, email, password_hash, role, status, is_platform_admin)
-       VALUES (?,?,?,?,?,'owner','active',0)`,
-      [userId, tenantId, ownerName, email, hashPassword(password)]
+       VALUES (?,?,?,?,?,'owner','active',?)`,
+      [userId, tenantId, ownerName, email, hashPassword(password), isActivePlatIdentity ? 1 : 0]
     );
 
     if (groupPreset !== 'blank') {
@@ -577,6 +690,15 @@ export async function POST(req: Request) {
     await audit(tenantId, userId, 'tenant.signup', 'tenant', tenantId, { orgName, plan, seats, groupPreset });
 
     clearLegacyCookies();
+    if (isActivePlatIdentity && existingPlat && !curPlatForSignup) {
+      const rawPlat = generateOpaqueToken();
+      await q(
+        `INSERT INTO platform_sessions (id, platform_user_id, token_hash, ip_address, user_agent, expires_at)
+         VALUES (?,?,?,?,?,?)`,
+        [randomUUID(), existingPlat.id, sha256Hex(rawPlat), ip, ua, nowSql(PLAT_MAX_AGE * 1000)]
+      );
+      jar.set(PLATFORM_SESSION_COOKIE, rawPlat, sessionCookieOptions(PLAT_MAX_AGE));
+    }
     const rawTeam = generateOpaqueToken();
     await q(
       `INSERT INTO user_sessions (id, tenant_id, user_id, token_hash, ip_address, user_agent, expires_at)

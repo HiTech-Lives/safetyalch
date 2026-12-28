@@ -258,32 +258,111 @@ export async function assertSafeOutboundUrl(
 
 // ---------- CSRF Same-Origin Verification & Sliding-Window Rate Limiter ----------
 
+const FIRST_PARTY_DOMAIN_ALIASES = [
+  'safetyalchemist.com',
+  'www.safetyalchemist.com',
+  'thesafetyalchemist.com',
+  'www.thesafetyalchemist.com',
+];
+
+function normalizeHostToken(raw: string): { host: string; hostname: string } | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+    const hostname = u.hostname.toLowerCase();
+    const port = u.port;
+    const host = port && port !== '80' && port !== '443' ? `${hostname}:${port}` : hostname;
+    return { host, hostname };
+  } catch {
+    const cleaned = trimmed.replace(/:(80|443)$/, '');
+    const hostname = cleaned.replace(/:\d+$/, '');
+    return hostname ? { host: cleaned, hostname } : null;
+  }
+}
+
 export function verifySameOrigin(req: Request): { ok: true } | { ok: false; error: string } {
   const method = req.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return { ok: true };
 
+  const secFetchSite = (req.headers.get('sec-fetch-site') || '').trim().toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return { ok: false, error: 'Cross-site request blocked (Sec-Fetch-Site).' };
+  }
+
   const origin = req.headers.get('origin');
-  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
-  if (!origin || !host) {
+  if (!origin) {
     // Same-origin non-CORS browser fetches on modern browsers always send Origin on POST/PUT/DELETE/PATCH;
-    // allow server-to-server tests without Origin only when Sec-Fetch-Site is not cross-site.
-    const secFetchSite = req.headers.get('sec-fetch-site');
+    // allow server-to-server calls without Origin only when Sec-Fetch-Site is not cross-site.
     if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
       return { ok: false, error: 'Cross-site request blocked (Sec-Fetch-Site).' };
     }
     return { ok: true };
   }
+
+  let originUrl: URL;
   try {
-    const originHost = new URL(origin).host.toLowerCase();
-    const targetHost = host.split(',')[0].trim().toLowerCase();
-    if (originHost === targetHost) return { ok: true };
-    if (process.env.NODE_ENV !== 'production' && (originHost.startsWith('192.168.4.25') || originHost.startsWith('localhost:'))) {
-      return { ok: true };
-    }
-    return { ok: false, error: 'Cross-origin state-changing request rejected.' };
+    originUrl = new URL(origin);
   } catch {
     return { ok: false, error: 'Malformed Origin header.' };
   }
+
+  const originHost = normalizeHostToken(originUrl.host);
+  if (!originHost) {
+    return { ok: false, error: 'Malformed Origin header.' };
+  }
+  const originHasCustomPort = Boolean(originUrl.port && originUrl.port !== '80' && originUrl.port !== '443');
+
+  const trustedHosts = new Set<string>();
+  const trustedHostnames = new Set<string>();
+
+  const addTrusted = (raw: string | null | undefined) => {
+    if (!raw) return;
+    for (const part of raw.split(',')) {
+      const norm = normalizeHostToken(part);
+      if (norm) {
+        trustedHosts.add(norm.host);
+        trustedHostnames.add(norm.hostname);
+      }
+    }
+  };
+
+  addTrusted(req.headers.get('x-forwarded-host'));
+  addTrusted(req.headers.get('host'));
+  addTrusted(process.env.APP_URL);
+  addTrusted(process.env.ALLOWED_ORIGINS);
+
+  const hasFirstPartyAlias = FIRST_PARTY_DOMAIN_ALIASES.some(alias => trustedHostnames.has(alias));
+  if (hasFirstPartyAlias) {
+    for (const alias of FIRST_PARTY_DOMAIN_ALIASES) {
+      trustedHosts.add(alias);
+      trustedHostnames.add(alias);
+    }
+  }
+
+  if (trustedHosts.has(originHost.host)) {
+    return { ok: true };
+  }
+
+  // Handles Plesk internal Apache proxy ports (e.g. :7080 / :7081) or explicit :443 suffixes
+  if (!originHasCustomPort && trustedHostnames.has(originHost.hostname)) {
+    return { ok: true };
+  }
+
+  // Handles reverse proxies with ProxyPreserveHost Off (Host: 127.0.0.1:3000) and white-label custom domains,
+  // guarded by browser-enforced Fetch Metadata guaranteeing exact same (scheme, host, port).
+  if (secFetchSite === 'same-origin' && (originUrl.protocol === 'https:' || process.env.NODE_ENV !== 'production')) {
+    return { ok: true };
+  }
+
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    (originHost.host.startsWith('192.168.4.25') || originHost.hostname === 'localhost' || originHost.hostname === '127.0.0.1')
+  ) {
+    return { ok: true };
+  }
+
+  return { ok: false, error: 'Cross-origin state-changing request rejected.' };
 }
 
 type RateBucket = { timestamps: number[] };

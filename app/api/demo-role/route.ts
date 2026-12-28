@@ -5,6 +5,7 @@ import { one, q, nowSql } from '@/lib/db';
 import { generateOpaqueToken, sha256Hex, verifySameOrigin, getClientIp } from '@/lib/security';
 import {
   TEAM_SESSION_COOKIE,
+  PLATFORM_SESSION_COOKIE,
   IMPERSONATION_COOKIE,
   isDemoModeEnabled,
   sessionCookieOptions,
@@ -50,6 +51,26 @@ export async function POST(req: Request) {
   jar.delete('demo_tenant');
   jar.delete('demo_role');
   jar.delete(IMPERSONATION_COOKIE);
+
+  const oldPlatRaw = jar.get(PLATFORM_SESSION_COOKIE)?.value;
+  if (oldPlatRaw) {
+    await q('UPDATE platform_sessions SET revoked_at=? WHERE token_hash=?', [nowSql(), sha256Hex(oldPlatRaw)]);
+  }
+  jar.delete(PLATFORM_SESSION_COOKIE);
+
+  const platOp = await one<{ id: string }>(
+    "SELECT id FROM platform_users WHERE LOWER(email)=LOWER(?) AND status='active' LIMIT 1",
+    [targetUser.email]
+  );
+  if (platOp) {
+    const rawPlat = generateOpaqueToken();
+    await q(
+      `INSERT INTO platform_sessions (id, platform_user_id, token_hash, ip_address, user_agent, expires_at)
+       VALUES (?,?,?,?,?,?)`,
+      [randomUUID(), platOp.id, sha256Hex(rawPlat), ip, ua, nowSql(7 * 86400 * 1000)]
+    );
+    jar.set(PLATFORM_SESSION_COOKIE, rawPlat, sessionCookieOptions(7 * 86400));
+  }
 
   const rawToken = generateOpaqueToken();
   await q(

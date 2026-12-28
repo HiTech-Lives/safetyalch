@@ -30,6 +30,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           role="admin"
           platformOnlyRole={ps.role}
           isPlatformAdmin={true}
+          hasPlatformSession={true}
           canManageTeam={false}
           canManageBrand={false}
           canManageTaxonomy={false}
@@ -63,7 +64,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         workspaces={workspaces}
         role={teamSess.role}
         platformOnlyRole={null}
-        isPlatformAdmin={teamSess.isPlatformAdmin}
+        isPlatformAdmin={Boolean(teamSess.isPlatformAdmin || workspaces.platform)}
+        hasPlatformSession={Boolean(ps)}
         canManageTeam={teamSess.permissions.has('team:users.manage')}
         canManageBrand={teamSess.permissions.has('team:brand.manage')}
         canManageTaxonomy={teamSess.permissions.has('team:taxonomy.manage')}

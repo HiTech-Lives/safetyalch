@@ -13,10 +13,10 @@ const DEMO_PLATFORM_OPERATORS = [
 
 const DEMO_TEAM_ACCOUNTS = [
   { label: 'Dana Okafor · Dual-Plane (Platform + t1 Owner)', org: 'The Safety Alchemist (t1 — Breckpoint Gems)', userId: 'u1', email: 'dana@safetyalchemist.com', role: 'owner' },
-  { label: 'Lena Chen · Team Admin (Complimentary Seat)', org: 'The Safety Alchemist (t1)', userId: 'u3', email: 'lena@safetyalchemist.com', role: 'admin' },
-  { label: 'Jordan Boone · Crew Supervisor', org: 'The Safety Alchemist (t1)', userId: 'u4', email: 'jordan@safetyalchemist.com', role: 'supervisor' },
-  { label: 'Mai Tran · Field Consultant', org: 'The Safety Alchemist (t1)', userId: 'u5', email: 'mai@safetyalchemist.com', role: 'consultant' },
-  { label: 'Marcus Sterling · Tenant 2 Owner', org: 'Northwest Compliance Partners (t2)', userId: 'u20', email: 'marcus@nwcompliance.com', role: 'owner' },
+  { label: 'Lena Chen · Team Admin (Complimentary Seat)', org: 'The Safety Alchemist (t1)', userId: 'u2', email: 'lena@safetyalchemist.com', role: 'admin' },
+  { label: 'Jordan Boone · Crew Supervisor', org: 'The Safety Alchemist (t1)', userId: 'u3', email: 'jordan@safetyalchemist.com', role: 'supervisor' },
+  { label: 'Mai Tran · Field Consultant', org: 'The Safety Alchemist (t1)', userId: 'u4', email: 'mai@safetyalchemist.com', role: 'consultant' },
+  { label: 'Marcus Sterling · Tenant 2 Owner', org: 'Northwest Compliance Partners (t2)', userId: 'u7', email: 'marcus@nwcompliance.com', role: 'owner' },
 ];
 
 export default function LoginClient({
@@ -149,14 +149,13 @@ export default function LoginClient({
     const body = await res.json();
     setBusy(false);
     if (res.ok) {
-      router.push(body.redirectTo || '/today');
-      router.refresh();
+      window.location.assign(body.redirectTo || '/today');
     } else {
       setErr(body.error || 'Could not open workspace.');
     }
   }
 
-  async function demoSignIn(payload: { platformEmail?: string; userId?: string }) {
+  async function demoSignIn(payload: { platformEmail?: string; userId?: string; email?: string }) {
     setBusy(true);
     setErr(null);
     const res = await fetch('/api/auth', {
@@ -167,8 +166,7 @@ export default function LoginClient({
     const body = await res.json();
     setBusy(false);
     if (res.ok) {
-      router.push(body.redirectTo || '/today');
-      router.refresh();
+      window.location.assign(body.redirectTo || '/today');
     } else {
       setErr(body.error || 'Demo sign-in unavailable.');
     }
@@ -394,7 +392,7 @@ export default function LoginClient({
                   key={a.userId}
                   type="button"
                   disabled={busy}
-                  onClick={() => demoSignIn({ userId: a.userId })}
+                  onClick={() => demoSignIn({ userId: a.userId, email: a.email })}
                   className="frame"
                   style={{ padding: '9px 12px', textAlign: 'left', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
