@@ -74,7 +74,7 @@ export default async function MemberPortalTokenPage({ params }: { params: Promis
        JOIN inspections i ON i.id = r.inspection_id
        JOIN sites st ON st.id = i.site_id
        LEFT JOIN regulations g ON g.reg_id = r.reg_id
-      WHERE st.member_id = ? AND r.tenant_id = ?
+      WHERE st.member_id = ? AND r.tenant_id = ? AND i.submitted_at IS NOT NULL
       ORDER BY r.due_on, r.id`,
     [ctx.member_id, ctx.tenant_id]
   );

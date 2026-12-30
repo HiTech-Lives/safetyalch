@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 
 export default function PrintReportBar({
@@ -11,6 +11,7 @@ export default function PrintReportBar({
   shareToken = null,
   backHref,
   backLabel,
+  pdfFilename,
 }: {
   id: string;
   entityType?: 'inspection' | 'quick_report';
@@ -20,7 +21,34 @@ export default function PrintReportBar({
   shareToken?: string | null;
   backHref?: string;
   backLabel?: string;
+  pdfFilename?: string;
 }) {
+  const autoPrintedRef = useRef(false);
+
+  function triggerPrint() {
+    const prev = document.title;
+    if (pdfFilename) {
+      document.title = pdfFilename.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    }
+    try {
+      window.print();
+    } finally {
+      if (pdfFilename) {
+        setTimeout(() => {
+          document.title = prev;
+        }, 800);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (autoPrintedRef.current || typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('print') === '1') {
+      autoPrintedRef.current = true;
+      const t = setTimeout(() => triggerPrint(), 300);
+      return () => clearTimeout(t);
+    }
+  }, [pdfFilename]);
   const [shareOpen, setShareOpen] = useState(false);
   const [recipient, setRecipient] = useState('Broker / Captive Underwriter');
   const [days, setDays] = useState(7);
@@ -151,7 +179,7 @@ export default function PrintReportBar({
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={triggerPrint}
             className="btn btn-sm"
             style={{ background: 'var(--sand)', borderColor: 'var(--sand)', color: 'var(--ink)', fontWeight: 700 }}
           >

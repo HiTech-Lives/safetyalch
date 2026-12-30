@@ -264,15 +264,36 @@ export default function FieldBackofficeClient({
                       )}
                     </td>
                     <td>
-                      <span className={'chip ' + (j.status === 'delivered' ? 'ok' : 'warn')}>{j.status}</span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                        <span className={'chip ' + (j.status === 'delivered' ? 'ok' : j.status === 'sent_back' ? 'danger' : 'warn')}>
+                          {j.status === 'sent_back' ? 'Sent Back · Fix' : j.status}
+                        </span>
+                        {j.status === 'sent_back' && j.qc_notes && (
+                          <span className="muted" style={{ fontSize: 11, maxWidth: 200 }}>
+                            {String(j.qc_notes).slice(0, 90)}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {j.status === 'sent_back' && j.inspection_id && (
+                          <Link href={`/field/${j.inspection_id}`} className="btn btn-sm btn-primary">
+                            Fix &amp; Resubmit →
+                          </Link>
+                        )}
                         <Link href={`/field/capture?job=${j.id}&member=${j.member_id}`} className="btn btn-sm">
                           Capture
                         </Link>
-                        <Link href={`/field/quick-report?job=${j.id}&member=${j.member_id}`} className="btn btn-sm btn-acc">
-                          Quick Report
+                        <Link
+                          href={
+                            j.quick_report_id && j.status === 'sent_back'
+                              ? `/field/quick-report?edit=${j.quick_report_id}`
+                              : `/field/quick-report?job=${j.id}&member=${j.member_id}`
+                          }
+                          className="btn btn-sm btn-acc"
+                        >
+                          {j.quick_report_id && j.status === 'sent_back' ? 'Fix Quick Report →' : 'Quick Report'}
                         </Link>
                       </div>
                     </td>

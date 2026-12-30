@@ -3,9 +3,12 @@ import Link from 'next/link';
 
 export default function ExportButtons({ id, baseline }: { id: string; baseline: boolean }) {
   return (
-    <div style={{ padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <Link href={`/inspections/${id}/report?mode=full`} target="_blank" className="btn btn-primary">
-        {baseline ? 'Maturity & Development Report ↗' : 'Full Report / Scorecard PDF ↗'}
+    <div className="no-print" style={{ padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <Link href={`/inspections/${id}/report?mode=full&print=1`} target="_blank" className="btn btn-primary">
+        {baseline ? 'Print / Save Roadmap PDF ⎙' : 'Print / Save Report PDF ⎙'}
+      </Link>
+      <Link href={`/inspections/${id}/report?mode=full`} target="_blank" className="btn">
+        {baseline ? 'Preview Maturity & Development Report ↗' : 'Preview Full Report / Scorecard ↗'}
       </Link>
       {!baseline && (
         <>

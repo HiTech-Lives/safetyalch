@@ -3,9 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pill } from './ui';
 import { initials, shortName, fmtDate } from '@/lib/format';
-import { TEAM_PERMISSION_LABELS, TEAM_ROLE_DEFAULTS, type TeamRole, type TeamPermission } from '@/lib/acl-catalog';
-
-const COMPLIMENTARY_ROLES = new Set(['admin', 'viewer']);
+import { TEAM_PERMISSION_LABELS, TEAM_ROLE_DEFAULTS, isEnterprisePlan, isSeatComplimentary, type TeamRole, type TeamPermission } from '@/lib/acl-catalog';
 
 export default function TeamManager({
   team,
@@ -16,6 +14,7 @@ export default function TeamManager({
   canManageAcl,
   canInviteAdmin,
   canSpendMoney,
+  plan,
 }: {
   team: any[];
   seatRequests: any[];
@@ -25,7 +24,9 @@ export default function TeamManager({
   canManageAcl: boolean;
   canInviteAdmin: boolean;
   canSpendMoney: boolean;
+  plan?: string;
 }) {
+  const enterprise = isEnterprisePlan(plan);
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -285,7 +286,8 @@ export default function TeamManager({
             const ovCount = (u.acl_overrides || []).length;
             const gScopes: string[] = u.group_scopes || [];
             const isPlatComp = Boolean(u.is_complimentary_seat);
-            const isFree = COMPLIMENTARY_ROLES.has(u.role) || isPlatComp;
+            const isEnterpriseOwnerFree = !isPlatComp && enterprise && u.role === 'owner';
+            const isFree = isSeatComplimentary({ role: u.role, plan, isComplimentarySeat: isPlatComp });
             return (
               <tr key={u.id} className="click" onClick={() => openUser(u, 'profile')}>
                 <td>
@@ -336,8 +338,8 @@ export default function TeamManager({
                   )}
                 </td>
                 <td>
-                  <Pill kind={isPlatComp ? 'verified' : isFree ? 'line' : 'ink'}>
-                    {isPlatComp ? 'Platform ($0)' : isFree ? 'Free ($0)' : 'Paid seat'}
+                  <Pill kind={isPlatComp || isEnterpriseOwnerFree ? 'verified' : isFree ? 'line' : 'ink'}>
+                    {isPlatComp ? 'Platform ($0)' : isEnterpriseOwnerFree ? 'Enterprise Free ($0)' : isFree ? 'Free ($0)' : 'Paid seat'}
                   </Pill>
                 </td>
                 <td className="kicker" style={{ color: u.status === 'active' ? 'var(--ok)' : 'var(--warn7)' }}>
@@ -427,7 +429,11 @@ export default function TeamManager({
                       <option value="admin">Team Admin ($0 complimentary · workspace management)</option>
                     )}
                     {(viewerRole === 'owner' || editRole === 'owner') && (
-                      <option value="owner">Workspace Owner (licensed seat · billing &amp; co-owner · max 2)</option>
+                      <option value="owner">
+                        {enterprise
+                          ? 'Workspace Owner ($0 Enterprise Free · billing & co-owner · max 2)'
+                          : 'Workspace Owner (licensed seat · billing & co-owner · max 2)'}
+                      </option>
                     )}
                   </select>
                 </label>

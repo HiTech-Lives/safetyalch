@@ -16,6 +16,7 @@ import { q, one, audit, platformAudit, nowSql } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 import { generateOpaqueToken, sha256Hex, verifySameOrigin } from '@/lib/security';
 import { PLATFORM_PERMISSION_LABELS, evaluatePlatformPermissions, type PlatformRole } from '@/lib/acl';
+import { ENTERPRISE_FREE_OWNER_SEATS, isEnterprisePlan, isSeatComplimentary } from '@/lib/acl-catalog';
 import { sendMail } from '@/lib/email';
 
 const VALID_PLATFORM_ROLES: PlatformRole[] = [
@@ -586,13 +587,24 @@ export async function POST(req: Request) {
         passwordHash = hashPassword(generatedTempPassword);
       }
 
-      // If deliberately attached as a billed seat (complimentary === 0) on a paid role and tenant is full, expand seats_purchased
-      if (!complimentary && !['admin', 'viewer'].includes(role)) {
-        const paidUsed = await one<{ n: number }>(
-          "SELECT COUNT(*) AS n FROM users WHERE tenant_id=? AND status <> 'suspended' AND role NOT IN ('admin','viewer') AND is_complimentary_seat = 0 AND LOWER(email) <> ?",
+      // If deliberately attached as a billed seat on a paid role and tenant is full, expand seats_purchased
+      if (!isSeatComplimentary({ role, plan: tenant.plan, isComplimentarySeat: complimentary })) {
+        const otherUsers = await q<{ role: string; is_complimentary_seat: number }>(
+          "SELECT role, is_complimentary_seat FROM users WHERE tenant_id=? AND status <> 'suspended' AND LOWER(email) <> ?",
           [tenantId, email]
         );
-        if ((paidUsed?.n ?? 0) >= Number(tenant.seats_purchased)) {
+        let nonOwnerPaid = 0;
+        let nonCompOwners = 0;
+        for (const ou of otherUsers) {
+          if (Boolean(ou.is_complimentary_seat) || ou.role === 'admin' || ou.role === 'viewer') continue;
+          if (ou.role === 'owner') nonCompOwners++;
+          else nonOwnerPaid++;
+        }
+        const paidOwners = isEnterprisePlan(tenant.plan)
+          ? Math.max(0, nonCompOwners - ENTERPRISE_FREE_OWNER_SEATS)
+          : nonCompOwners;
+        const paidUsed = nonOwnerPaid + paidOwners;
+        if (paidUsed >= Number(tenant.seats_purchased)) {
           await q('UPDATE tenants SET seats_purchased = seats_purchased + 1 WHERE id=?', [tenantId]);
         }
       }

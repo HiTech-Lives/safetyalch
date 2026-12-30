@@ -257,6 +257,7 @@ async function main() {
       'osha_300a_submissions',
       'auth_rate_limits',
       'mfa_login_challenges',
+      'qc_events',
     ];
     const [tblRows] = await conn.query(
       `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'`
@@ -280,6 +281,10 @@ async function main() {
       'platform_users.mfa_enabled',
       'engagements.display_mode',
       'work_jobs.budgeted_hours',
+      'work_jobs.qc_notes',
+      'quick_reports.qc_notes',
+      'inspections.qc_status',
+      'inspections.qc_notes',
       'stored_files.storage_backend',
     ]) {
       assert.ok(colSet.has(c), `Missing required v0.0.4 column: ${c}`);

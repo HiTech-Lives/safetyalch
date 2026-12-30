@@ -9,6 +9,7 @@ const STATUS_LABELS: Record<string, { label: string; tone: string }> = {
   visit_done: { label: 'Visit done, writing', tone: 'warn' },
   client_submitted: { label: 'Client submitted', tone: 'warn' },
   in_qc: { label: 'In QC', tone: 'warn' },
+  sent_back: { label: 'Sent back · fix needed', tone: 'danger' },
   delivered: { label: 'Delivered', tone: 'ok' },
 };
 
@@ -17,7 +18,7 @@ const NEXT_STATUS: Record<string, { next: string; btn: string }> = {
   scheduled: { next: 'visit_done', btn: 'Mark Visit Done' },
   visit_done: { next: 'in_qc', btn: 'Send to QC' },
   client_submitted: { next: 'in_qc', btn: 'Move to QC' },
-  in_qc: { next: 'delivered', btn: 'Approve & Deliver' },
+  sent_back: { next: 'in_qc', btn: 'Resubmit to QC' },
 };
 
 const SAMPLE_CAPTIVE_EMAIL = `From: Megan Holt <mholt@westlinerisk.com>
@@ -47,6 +48,7 @@ export default function WorkQueueManager({
   members,
   staff,
   canViewFees,
+  canApproveQc = false,
 }: {
   jobs: any[];
   engagements: any[];
@@ -54,6 +56,7 @@ export default function WorkQueueManager({
   members: any[];
   staff: any[];
   canViewFees: boolean;
+  canApproveQc?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<'queue' | 'billing'>('queue');
@@ -92,14 +95,19 @@ export default function WorkQueueManager({
   const [notes, setNotes] = useState('');
   const [savingJob, setSavingJob] = useState(false);
 
-  // Selected job detail drawer
+  // Selected job detail drawer & QC Send Back modal
   const [selectedJob, setSelectedJob] = useState<any | null>(null);
+  const [jobQcEvents, setJobQcEvents] = useState<any[]>([]);
+  const [sendBackTarget, setSendBackTarget] = useState<any | null>(null);
+  const [sendBackNote, setSendBackNote] = useState('');
+  const [qcBusy, setQcBusy] = useState(false);
 
   // KPIs matching 00:02 of Safely Track video
   const receivedCount = jobs.filter(j => j.status === 'received').length;
   const scheduledCount = jobs.filter(j => j.status === 'scheduled').length;
   const visitDoneCount = jobs.filter(j => j.status === 'visit_done' || j.status === 'client_submitted').length;
   const inQcCount = jobs.filter(j => j.status === 'in_qc').length;
+  const sentBackCount = jobs.filter(j => j.status === 'sent_back').length;
   const deliveredUnbilledCount = jobs.filter(j => j.status === 'delivered' && !j.billed).length;
 
   const filtered = jobs.filter(j => {
@@ -201,13 +209,39 @@ export default function WorkQueueManager({
     router.refresh();
   }
 
-  async function advanceStatus(id: string, status: string) {
-    await fetch('/api/work-queue', {
+  async function openJobDrawer(j: any) {
+    setSelectedJob(j);
+    setJobQcEvents([]);
+    const res = await fetch('/api/work-queue', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'update_status', id, status }),
+      body: JSON.stringify({ action: 'get_qc_events', id: j.id }),
     });
-    router.refresh();
+    if (res.ok) {
+      const data = await res.json();
+      setJobQcEvents(data.events || []);
+    }
+  }
+
+  async function advanceStatus(id: string, status: string, note?: string) {
+    setQcBusy(true);
+    const res = await fetch('/api/work-queue', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'update_status', id, status, note }),
+    });
+    setQcBusy(false);
+    if (res.ok) {
+      if (sendBackTarget?.id === id) {
+        setSendBackTarget(null);
+        setSendBackNote('');
+      }
+      if (selectedJob?.id === id) {
+        setSelectedJob((prev: any) => (prev ? { ...prev, status, qc_notes: note ?? prev.qc_notes } : prev));
+        openJobDrawer({ ...selectedJob, status, qc_notes: note ?? selectedJob.qc_notes });
+      }
+      router.refresh();
+    }
   }
 
   async function billJob(id: string) {
@@ -239,9 +273,11 @@ export default function WorkQueueManager({
           <div className="kpi-sub">Writing report in truck / office</div>
         </div>
         <div className="kpi" style={{ cursor: 'pointer' }} onClick={() => setStatusFilter('in_qc')}>
-          <div className="kicker">4 · In QC</div>
-          <div className="kpi-num" style={{ color: 'var(--warn)' }}>{inQcCount}</div>
-          <div className="kpi-sub">Awaiting supervisor review</div>
+          <div className="kicker">4 · In QC{sentBackCount > 0 ? ` (${sentBackCount} Sent Back)` : ''}</div>
+          <div className="kpi-num" style={{ color: sentBackCount > 0 ? 'var(--bad)' : 'var(--warn)' }}>{inQcCount}</div>
+          <div className="kpi-sub">
+            {sentBackCount > 0 ? `${sentBackCount} returned for revisions` : 'Awaiting supervisor review'}
+          </div>
         </div>
         <div
           className="kpi"
@@ -356,6 +392,7 @@ export default function WorkQueueManager({
             <option value="scheduled">Scheduled</option>
             <option value="visit_done">Visit done, writing</option>
             <option value="in_qc">In QC</option>
+            <option value="sent_back">Sent Back (Needs Fix)</option>
             <option value="delivered">Delivered</option>
           </select>
 
@@ -392,7 +429,7 @@ export default function WorkQueueManager({
                     <td>
                       <button
                         type="button"
-                        onClick={() => setSelectedJob(j)}
+                        onClick={() => openJobDrawer(j)}
                         style={{
                           background: 'none',
                           border: 0,
@@ -475,15 +512,59 @@ export default function WorkQueueManager({
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
                         <span className={'chip ' + st.tone}>{st.label}</span>
+                        {j.status === 'sent_back' && j.qc_notes && (
+                          <span className="muted" style={{ fontSize: 10.5, maxWidth: 190, lineHeight: 1.3 }}>
+                            &ldquo;{String(j.qc_notes).slice(0, 80)}{String(j.qc_notes).length > 80 ? '…' : ''}&rdquo;
+                          </span>
+                        )}
+                        {j.status === 'sent_back' && j.quick_report_id && (
+                          <Link href={`/field/quick-report?edit=${j.quick_report_id}`} className="btn btn-sm" style={{ fontSize: 10.5, padding: '2px 7px' }}>
+                            Fix Report →
+                          </Link>
+                        )}
+                        {j.status === 'sent_back' && !j.quick_report_id && j.inspection_id && (
+                          <Link href={`/field/${j.inspection_id}`} className="btn btn-sm" style={{ fontSize: 10.5, padding: '2px 7px' }}>
+                            Fix Inspection →
+                          </Link>
+                        )}
                         {next && (
                           <button
                             type="button"
                             className="btn btn-sm"
+                            disabled={qcBusy}
                             style={{ fontSize: 10.5, padding: '2px 7px' }}
                             onClick={() => advanceStatus(j.id, next.next)}
                           >
                             {next.btn} →
                           </button>
+                        )}
+                        {j.status === 'in_qc' && canApproveQc && (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              disabled={qcBusy}
+                              style={{ fontSize: 10.5, padding: '2px 7px', height: 26 }}
+                              onClick={() => advanceStatus(j.id, 'delivered')}
+                            >
+                              Approve &amp; Deliver ✓
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              disabled={qcBusy}
+                              style={{ fontSize: 10.5, padding: '2px 7px', height: 26, color: 'var(--bad)', borderColor: 'var(--bad)' }}
+                              onClick={() => {
+                                setSendBackTarget(j);
+                                setSendBackNote('');
+                              }}
+                            >
+                              Send Back ↩
+                            </button>
+                          </div>
+                        )}
+                        {j.status === 'in_qc' && !canApproveQc && (
+                          <span className="muted" style={{ fontSize: 10.5 }}>Awaiting QC approval</span>
                         )}
                       </div>
                     </td>
@@ -860,18 +941,168 @@ export default function WorkQueueManager({
                 </div>
               )}
 
+              {selectedJob.qc_notes && (
+                <div
+                  style={{
+                    padding: 12,
+                    border: `1px solid ${selectedJob.status === 'sent_back' ? 'var(--bad)' : 'var(--div)'}`,
+                    background: selectedJob.status === 'sent_back' ? 'var(--bad1)' : 'var(--bg-soft)',
+                    borderRadius: 6,
+                  }}
+                >
+                  <div className="kicker" style={{ color: selectedJob.status === 'sent_back' ? 'var(--bad)' : undefined }}>
+                    Latest QC Feedback{selectedJob.qc_reviewer_name ? ` · ${selectedJob.qc_reviewer_name}` : ''}
+                  </div>
+                  <p style={{ margin: '4px 0 0', fontSize: 13, whiteSpace: 'pre-wrap' }}>{selectedJob.qc_notes}</p>
+                </div>
+              )}
+
+              {jobQcEvents.length > 0 && (
+                <div>
+                  <div className="kicker" style={{ marginBottom: 6 }}>QC Review History ({jobQcEvents.length})</div>
+                  <div className="timeline">
+                    {jobQcEvents.map(ev => (
+                      <div key={ev.id}>
+                        <div className="kicker">
+                          {String(ev.action).replace(/_/g, ' ')} · {ev.actor_name} · {String(ev.created_at).slice(0, 16)}
+                        </div>
+                        {ev.note && <div style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}>{ev.note}</div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+                {selectedJob.inspection_id && (
+                  <>
+                    <Link href={`/inspections/${selectedJob.inspection_id}/report`} target="_blank" className="btn btn-sm">
+                      View Inspection Report ↗
+                    </Link>
+                    {selectedJob.status !== 'delivered' && (
+                      <Link href={`/field/${selectedJob.inspection_id}`} className="btn btn-sm btn-acc">
+                        {selectedJob.status === 'sent_back' ? 'Fix Inspection in Field App →' : 'Open Inspection Runner →'}
+                      </Link>
+                    )}
+                  </>
+                )}
+                {selectedJob.quick_report_id && (
+                  <>
+                    <Link href={`/quick-reports/${selectedJob.quick_report_id}/report`} target="_blank" className="btn btn-sm">
+                      View Quick Report PDF ↗
+                    </Link>
+                    {selectedJob.status !== 'delivered' && (
+                      <Link href={`/field/quick-report?edit=${selectedJob.quick_report_id}`} className="btn btn-sm btn-acc">
+                        {selectedJob.status === 'sent_back' ? 'Fix Quick Report →' : 'Edit Quick Report →'}
+                      </Link>
+                    )}
+                  </>
+                )}
+                {selectedJob.status === 'in_qc' && canApproveQc && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={qcBusy}
+                      onClick={() => advanceStatus(selectedJob.id, 'delivered')}
+                    >
+                      Approve QC &amp; Deliver ✓
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={qcBusy}
+                      style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}
+                      onClick={() => {
+                        setSendBackTarget(selectedJob);
+                        setSendBackNote('');
+                      }}
+                    >
+                      Send Back to Consultant ↩
+                    </button>
+                  </>
+                )}
+                {(selectedJob.status === 'visit_done' || selectedJob.status === 'sent_back') && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={qcBusy}
+                    onClick={() => advanceStatus(selectedJob.id, 'in_qc')}
+                  >
+                    {selectedJob.status === 'sent_back' ? 'Resubmit to QC →' : 'Submit for QC →'}
+                  </button>
+                )}
                 <Link href={`/field/route`} className="btn btn-sm">
                   View on Inspector Route →
                 </Link>
                 <Link href={`/field/capture?job=${selectedJob.id}`} className="btn btn-sm">
                   Open AI Quick Capture →
                 </Link>
-                <Link href={`/field/quick-report?job=${selectedJob.id}`} className="btn btn-sm btn-acc">
-                  Draft AI Quick Report →
-                </Link>
+                {!selectedJob.quick_report_id && (
+                  <Link href={`/field/quick-report?job=${selectedJob.id}`} className="btn btn-sm btn-acc">
+                    Draft AI Quick Report →
+                  </Link>
+                )}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* QC Send-Back Feedback Modal */}
+      {sendBackTarget && (
+        <div className="scrim" onClick={() => setSendBackTarget(null)} style={{ zIndex: 70 }}>
+          <div
+            className="drawer"
+            style={{ width: 'min(520px, 95vw)', height: 'auto', top: 'auto', bottom: 0 }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="drawer-head">
+              <div>
+                <div className="kicker" style={{ color: 'var(--bad)' }}>Send Back from QC · {sendBackTarget.id}</div>
+                <div style={{ font: '700 18px var(--fh)' }}>Request Consultant Revisions</div>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setSendBackTarget(null)}>
+                Close ✕
+              </button>
+            </div>
+            <form
+              className="drawer-body"
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+              onSubmit={e => {
+                e.preventDefault();
+                if (!sendBackNote.trim()) return;
+                advanceStatus(sendBackTarget.id, 'sent_back', sendBackNote);
+              }}
+            >
+              <div className="note">
+                Send <strong>{sendBackTarget.title}</strong> back to{' '}
+                <strong>{sendBackTarget.assigned_to_name || 'the assigned consultant'}</strong> so they can fix the report and resubmit for QC.
+              </div>
+              <div className="field">
+                <label style={{ color: 'var(--bad)' }}>Required Revision Feedback</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={sendBackNote}
+                  onChange={e => setSendBackNote(e.target.value)}
+                  placeholder="Describe what needs to be corrected, clarified, or re-documented…"
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-sm" onClick={() => setSendBackTarget(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-sm"
+                  disabled={qcBusy || !sendBackNote.trim()}
+                  style={{ background: 'var(--bad)', borderColor: 'var(--bad)', color: '#fff' }}
+                >
+                  {qcBusy ? 'Sending Back…' : 'Send Back to Consultant'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

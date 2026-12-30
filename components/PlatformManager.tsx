@@ -7,6 +7,8 @@ import {
   PLATFORM_PERMISSION_LABELS,
   PLATFORM_ROLE_DEFAULTS,
   evaluatePlatformPermissions,
+  isEnterprisePlan,
+  isSeatComplimentary,
   type PlatformPermission,
   type PlatformRole,
 } from '@/lib/acl-catalog';
@@ -48,6 +50,10 @@ export default function PlatformManager({
 }) {
   const router = useRouter();
   const perms = new Set(grantedPermissions);
+  const tenantPlanById = useMemo(
+    () => Object.fromEntries((tenants || []).map((t: any) => [String(t.id), String(t.plan || 'professional')])),
+    [tenants]
+  );
   const [tab, setTab] = useState<'tenants' | 'operators' | 'directory' | 'industries' | 'audit'>('tenants');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -923,8 +929,13 @@ export default function PlatformManager({
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                             {linked.map((m: any) => {
-                              const isFree =
-                                Boolean(m.is_complimentary_seat) || m.role === 'admin' || m.role === 'viewer';
+                              const tPlan = tenantPlanById[String(m.tenant_id)];
+                              const isEntOwner = !m.is_complimentary_seat && m.role === 'owner' && isEnterprisePlan(tPlan);
+                              const isFree = isSeatComplimentary({
+                                role: m.role,
+                                plan: tPlan,
+                                isComplimentarySeat: m.is_complimentary_seat,
+                              });
                               return (
                                 <div
                                   key={`${m.tenant_id}:${m.id}`}
@@ -950,7 +961,13 @@ export default function PlatformManager({
                                   <strong>{m.tenant_name}</strong>
                                   <span className="sub">· {TEAM_ROLE_TITLES[m.role] || m.role}</span>
                                   <Pill kind={isFree ? 'verified' : 'line'}>
-                                    {m.is_complimentary_seat ? '$0 Complimentary' : isFree ? '$0 Free Role' : 'Paid Seat'}
+                                    {m.is_complimentary_seat
+                                      ? '$0 Complimentary'
+                                      : isEntOwner
+                                      ? '$0 Enterprise Owner'
+                                      : isFree
+                                      ? '$0 Free Role'
+                                      : 'Paid Seat'}
                                   </Pill>
                                   {m.status === 'suspended' && <Pill kind="overdue">suspended</Pill>}
                                 </div>
@@ -1169,7 +1186,8 @@ export default function PlatformManager({
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             {idn.memberships.map((m: any) => {
                               const isComp = Boolean(m.is_complimentary_seat);
-                              const isFreeRole = m.role === 'admin' || m.role === 'viewer';
+                              const isEntOwner = !isComp && m.role === 'owner' && isEnterprisePlan(tenantPlanById[String(m.tenant_id)]);
+                              const isFreeRole = m.role === 'admin' || m.role === 'viewer' || isEntOwner;
                               return (
                                 <div
                                   key={`${m.tenant_id}:${m.id}`}
@@ -1230,9 +1248,11 @@ export default function PlatformManager({
                                         >
                                           {isComp
                                             ? '✓ $0 Complimentary'
-                                            : isFreeRole
-                                              ? '$0 Free Role'
-                                              : 'Paid Client Seat'}
+                                            : isEntOwner
+                                              ? '$0 Enterprise Owner'
+                                              : isFreeRole
+                                                ? '$0 Free Role'
+                                                : 'Paid Client Seat'}
                                         </button>
                                         <button
                                           type="button"
@@ -1431,7 +1451,7 @@ export default function PlatformManager({
                 <select className="select" value={ePlan} onChange={e => setEPlan(e.target.value)}>
                   <option value="solo">Solo ($79 / seat)</option>
                   <option value="professional">Professional ($69 / seat)</option>
-                  <option value="enterprise">Enterprise / Captive</option>
+                  <option value="enterprise">Enterprise / Captive (2 free Owner seats)</option>
                 </select>
               </label>
               <label className="field">
@@ -1514,7 +1534,7 @@ export default function PlatformManager({
                   <select className="select" value={cPlan} onChange={e => setCPlan(e.target.value)}>
                     <option value="solo">Solo</option>
                     <option value="professional">Professional</option>
-                    <option value="enterprise">Enterprise</option>
+                    <option value="enterprise">Enterprise (2 free Owner seats)</option>
                   </select>
                 </label>
                 <label className="field">
@@ -2005,7 +2025,8 @@ export default function PlatformManager({
                     <div className="kicker">Currently Attached Team Workspaces ({existingLinks.length})</div>
                     {existingLinks.map((m: any) => {
                       const isComp = Boolean(m.is_complimentary_seat);
-                      const isFreeRole = m.role === 'admin' || m.role === 'viewer';
+                      const isEntOwner = !isComp && m.role === 'owner' && isEnterprisePlan(tenantPlanById[String(m.tenant_id)]);
+                      const isFreeRole = m.role === 'admin' || m.role === 'viewer' || isEntOwner;
                       return (
                         <div
                           key={`${m.tenant_id}:${m.id}`}
@@ -2054,7 +2075,7 @@ export default function PlatformManager({
                               disabled={busy}
                               onClick={() => updateTenantMembership(m.id, m.tenant_id, { complimentary: !isComp })}
                             >
-                              {isComp ? '✓ $0 Complimentary' : isFreeRole ? '$0 Free Role' : 'Paid Seat'}
+                              {isComp ? '✓ $0 Complimentary' : isEntOwner ? '$0 Enterprise Owner' : isFreeRole ? '$0 Free Role' : 'Paid Seat'}
                             </button>
                             <button
                               type="button"

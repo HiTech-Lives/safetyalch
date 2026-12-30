@@ -1,5 +1,7 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import PrintReportBar from '@/components/PrintReportBar';
+import QcReviewPanel from '@/components/QcReviewPanel';
 import { getQuickReportById, canActOn } from '@/lib/queries';
 import { one, q, nowSql } from '@/lib/db';
 import { sha256Hex } from '@/lib/security';
@@ -12,6 +14,17 @@ import {
 import { guardAccent } from '@/lib/color';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const report = await getQuickReportById(id);
+  if (!report) return { title: `Quick Report ${id}` };
+  return { title: `${report.id} - ${report.title}` };
+}
 
 export default async function QuickReportPrintablePage({
   params,
@@ -109,10 +122,10 @@ export default async function QuickReportPrintablePage({
   const accent = guardAccent(report.tenant?.accent || '#12322a');
   const s = report.sections || {};
   const canShare = Boolean(teamSess && can.shareReports(teamSess));
+  const pdfFilename = `${report.id} - ${report.title}`;
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', paddingBottom: 64, ['--acc' as string]: accent }}>
-      <style>{`@media print { .no-print { display: none !important; } body { background: #fff !important; } }`}</style>
+    <div className="report-page-bg" style={{ minHeight: '100vh', background: 'var(--bg)', paddingBottom: 64, ['--acc' as string]: accent }}>
       <PrintReportBar
         id={report.id}
         entityType="quick_report"
@@ -121,11 +134,29 @@ export default async function QuickReportPrintablePage({
         shareToken={validShareToken}
         backHref="/work-queue"
         backLabel="Work Queue"
+        pdfFilename={pdfFilename}
       />
 
-      <div style={{ padding: '28px 24px 0' }}>
+      <div className="report-page-bg" style={{ padding: '28px 24px 0' }}>
+        {teamSess && !validShareToken && (
+          <div className="no-print" style={{ maxWidth: 880, margin: '0 auto 16px' }}>
+            <QcReviewPanel
+              entityType="quick_report"
+              entityId={report.id}
+              qcStatus={report.status || 'draft'}
+              qcNotes={report.qc_notes}
+              qcReviewerName={report.qc_reviewer_name}
+              qcReviewedAt={report.qc_reviewed_at}
+              canApproveQc={teamSess.permissions.has('team:qc.approve')}
+              canExecute={teamSess.permissions.has('team:inspections.execute')}
+              editHref={report.status !== 'delivered' ? `/field/quick-report?edit=${report.id}` : undefined}
+              events={report.qcEvents || []}
+              compact
+            />
+          </div>
+        )}
         <article
-          className="card"
+          className="card report-sheet"
           style={{
             maxWidth: 880,
             margin: '0 auto',
@@ -246,13 +277,22 @@ export default async function QuickReportPrintablePage({
                       display: 'flex',
                       justifyContent: 'space-between',
                       gap: 12,
+                      breakInside: 'avoid',
+                      pageBreakInside: 'avoid',
                     }}
                   >
-                    <div>
+                    <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 700, fontSize: 13 }}>
                         {p.label} · <span className="muted">{p.location}</span>
                       </div>
                       <div style={{ fontSize: 12.5, marginTop: 4 }}>{p.caption}</div>
+                      {(p.photo_url || p.url) && (
+                        <img
+                          src={p.photo_url || p.url}
+                          alt={p.label || `Photo ${i + 1}`}
+                          style={{ marginTop: 8, maxWidth: '100%', maxHeight: 220, border: '1px solid var(--line)', display: 'block' }}
+                        />
+                      )}
                     </div>
                     <span className={'chip ' + (p.kind === 'positive' ? 'ok' : p.kind === 'hazard' ? 'danger' : '')}>
                       {p.kind}
@@ -271,6 +311,8 @@ export default async function QuickReportPrintablePage({
               display: 'flex',
               justifyContent: 'space-between',
               fontSize: 11.5,
+              breakInside: 'avoid',
+              pageBreakInside: 'avoid',
             }}
             className="mono muted"
           >

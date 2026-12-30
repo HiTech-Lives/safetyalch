@@ -41,6 +41,7 @@ export default async function WorkQueuePage() {
           members={members}
           staff={staff}
           canViewFees={canViewFees}
+          canApproveQc={s.permissions.has('team:qc.approve')}
         />
       </div>
     </>

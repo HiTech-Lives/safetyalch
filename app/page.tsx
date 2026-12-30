@@ -820,7 +820,7 @@ export default function PublicLandingPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760 }}>
               <div className="lp-eb" style={{ color: '#8A5A14' }}>Pricing</div>
               <h2 className="lp-h2">Pay for inspectors. Everyone else is free.</h2>
-              <p className="lp-cp">Admins, viewers, and your clients&apos; portal access never cost a seat.</p>
+              <p className="lp-cp">Admins, viewers, and your clients&apos; portal access never cost a seat — and Enterprise includes 2 Owner seats free.</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 24 }}>
               {/* Solo */}
@@ -886,11 +886,14 @@ export default function PublicLandingPage() {
                   gap: 14,
                 }}
               >
+                <div className="lp-eb" style={{ color: '#1F4A3A', fontSize: 13 }}>2 Owner seats included free</div>
                 <h3 className="lp-ct">Enterprise, Captive &amp; SIG</h3>
                 <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 40, color: '#12322A' }}>
                   Custom
                 </div>
-                <p className="lp-cp">For 10+ field seats, pools, and white-label programs.</p>
+                <p className="lp-cp">
+                  For 10+ field seats, pools, and white-label programs. Includes <strong>2 Workspace Owner seats FREE ($0)</strong> with full inspection, QC, and billing authority — plus unlimited $0 admin, viewer, and client portal seats.
+                </p>
                 <Link href="/signup?plan=enterprise" className="lp-btn lp-btn-outline-dark" style={{ marginTop: 'auto' }}>
                   Talk to us
                 </Link>
@@ -940,9 +943,9 @@ export default function PublicLandingPage() {
                   Lindsey Turner
                 </div>
                 <div style={{ fontSize: 12.5, color: '#44504B', lineHeight: 1.4 }}>
-                  Co-Founder · Safety &amp; Risk
+                  Co-Founder · Admin &amp; Safety
                   <span style={{ display: 'block', fontSize: 11.5, color: '#5C6863', marginTop: 2 }}>
-                    12+ yrs · 200+ companies/yr
+                    22+ yrs · 200+ companies/yr
                   </span>
                 </div>
               </div>

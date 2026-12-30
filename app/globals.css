@@ -429,8 +429,51 @@ html[data-font-scale="lg"] .topbar h1 { font-size: 23px; }
 .watch-green { background: #2d6a4f; }
 .watch-none { background: var(--n3); }
 
+.print-only { display: none; }
+
 @media print {
-  .no-print, .side, .mbar, .imp-banner, .toast { display: none !important; }
-  body { background: #fff !important; }
-  .report-sheet { box-shadow: none !important; border: none !important; margin: 0 !important; max-width: 100% !important; padding: 0 !important; }
+  @page { size: letter; margin: 0.5in; }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .no-print, .topbar, .side, .mbar, .imp-banner, .toast, .drawer, .drawer-bg, .scrim {
+    display: none !important;
+  }
+  .print-only { display: block !important; }
+  html, body {
+    background: #fff !important;
+    font-size: 12.5px !important;
+  }
+  .shell, .main, .content {
+    display: block !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+  }
+  .report-page-bg {
+    min-height: 0 !important;
+    background: #fff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .report-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .card, .frame, .tbl-wrap, .table-wrap {
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+  table { page-break-inside: auto; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
 }

@@ -4,6 +4,7 @@ import InviteForm from '@/components/InviteForm';
 import TeamManager from '@/components/TeamManager';
 import { getSession, can } from '@/lib/session';
 import { listTeam, seatUsage, listSeatRequests, listTenantTaxonomy } from '@/lib/queries';
+import { isEnterprisePlan } from '@/lib/acl-catalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,9 +17,16 @@ export default async function TeamPage() {
     listSeatRequests(s),
     listTenantTaxonomy(s.tenantId),
   ]);
+  const enterprise = isEnterprisePlan(seats.plan);
   const cells = [
     ['Licensed seats', seats.paid + ' / ' + seats.purchased, seats.free > 0 ? seats.free + ' free to fill' : 'All paid seats in use'],
-    ['Owners', (seats.by.owner ?? 0) + ' / 2', 'Maximum of two. Owners hold a paid seat & billing authority.'],
+    [
+      'Owners',
+      (seats.by.owner ?? 0) + ' / 2',
+      enterprise
+        ? 'Maximum of two. Included FREE ($0) on Enterprise.'
+        : 'Maximum of two. Owners hold a paid seat & billing authority.',
+    ],
     ['Admins & Viewers', (seats.by.admin ?? 0) + (seats.by.viewer ?? 0), 'Complimentary ($0). Team Admins & Read-Only Viewers.'],
     ['Field & Underwriting', (seats.by.supervisor ?? 0) + (seats.by.consultant ?? 0) + (seats.by.underwriting ?? 0), 'Supervisors, Consultants & Underwriting Analysts'],
   ];
@@ -48,6 +56,7 @@ export default async function TeamPage() {
             canManageAcl={can.manageAcl(s)}
             canInviteAdmin={can.inviteAdmin(s)}
             canSpendMoney={can.spendMoney(s)}
+            plan={seats.plan}
           />
           {can.manageTeam(s) && (
             <InviteForm
@@ -56,6 +65,7 @@ export default async function TeamPage() {
               canSpendMoney={can.spendMoney(s)}
               free={seats.free}
               ownerSlots={2 - (seats.by.owner ?? 0)}
+              plan={seats.plan}
             />
           )}
         </div>

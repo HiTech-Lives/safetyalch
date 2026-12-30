@@ -8,7 +8,7 @@
     "start": "node server.js",
     "typecheck": "tsc --noEmit",
     "db:schema": "node scripts/apply-schema.mjs",
-    "db:migrate": "node scripts/migrate-v004.mjs",
+    "db:migrate": "node scripts/migrate-v005.mjs",
     "db:verify": "node scripts/verify-v004.mjs",
     "security:rotate-keys": "node scripts/rotate-keys.mjs",
     "db:seed": "node scripts/seed.mjs",

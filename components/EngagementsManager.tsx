@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { escapePrintHtml, printHtmlDocument } from '@/lib/print-pdf';
 
 type ViewTab = 'status' | 'by_policyholder' | 'by_source' | 'by_referral' | 'end_of_year' | 'audits';
 
@@ -123,6 +124,94 @@ export default function EngagementsManager({
     a.href = url;
     a.download = `safety-alchemist-engagements-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
+  }
+
+  function handlePrintEngagementsPdf() {
+    const sorted = engagements.slice().sort((a, b) => {
+      if (view === 'by_policyholder') return (a.member_name || '').localeCompare(b.member_name || '');
+      if (view === 'by_source') return (a.source_name || '').localeCompare(b.source_name || '');
+      if (view === 'by_referral') return (a.referral_name || '').localeCompare(b.referral_name || '');
+      if (view === 'end_of_year') return (a.end_date || '').localeCompare(b.end_date || '');
+      return 0;
+    });
+
+    const kpisHtml = `
+      <div class="pdf-kpis">
+        <div class="pdf-kpi"><div class="pdf-kicker">${showPortfolioFees ? 'In Force' : 'Annual Hours Budget'}</div><div class="pdf-kpi-val">${
+          showPortfolioFees
+            ? `$${totalInForce.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+            : `${totalHoursBudget.toFixed(1)} hrs`
+        }</div><div class="pdf-kpi-sub">${engagements.length} active programs</div></div>
+        <div class="pdf-kpi"><div class="pdf-kicker">Deliverables Completed</div><div class="pdf-kpi-val">${delivPct}%</div><div class="pdf-kpi-sub">${doneDeliv} of ${totalDeliv} visits delivered</div></div>
+        <div class="pdf-kpi"><div class="pdf-kicker">${showPortfolioFees ? 'Delivered, Unbilled' : 'Hours Utilization'}</div><div class="pdf-kpi-val">${unbilledPct}%</div><div class="pdf-kpi-sub">${
+          showPortfolioFees
+            ? `$${unbilledTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} ready to invoice`
+            : `${totalHoursLogged.toFixed(1)} logged hrs`
+        }</div></div>
+        <div class="pdf-kpi"><div class="pdf-kicker">${showPortfolioFees ? 'Billed' : 'Logged Field Hours'}</div><div class="pdf-kpi-val">${
+          showPortfolioFees
+            ? `$${totalBilled.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+            : `${totalHoursLogged.toFixed(1)} hrs`
+        }</div></div>
+        <div class="pdf-kpi"><div class="pdf-kicker">Behind / Gone Quiet</div><div class="pdf-kpi-val">${behindCount} / ${quietCount}</div></div>
+      </div>`;
+
+    const tableRowsHtml = sorted
+      .map(eng => `<tr>
+        <td><strong>${escapePrintHtml(eng.title)}</strong><br /><span class="mono" style="font-size:8.5px;color:#5C6863;">${escapePrintHtml(eng.start_date)} → ${escapePrintHtml(eng.end_date)}</span></td>
+        <td>${escapePrintHtml(eng.source_name || 'Direct Commercial')}${eng.referral_name ? `<br /><span style="font-size:8.5px;color:#5C6863;">via ${escapePrintHtml(eng.referral_name)}</span>` : ''}${eng.member_name ? `<br /><span style="font-size:8.5px;color:#5C6863;">${escapePrintHtml(eng.member_name)}</span>` : ''}</td>
+        <td class="mono">${escapePrintHtml(eng.billing_model)}</td>
+        <td class="mono">${eng.deliverables_done} / ${eng.deliverables_total}</td>
+        <td class="mono">${
+          eng.can_view_fees && eng.annual_budget !== null
+            ? `$${Number(eng.annual_budget).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+            : `${Number(eng.annual_hours_budget || 0).toFixed(1)} hrs`
+        }</td>
+        <td class="mono">${
+          eng.can_view_fees && eng.spent_to_date !== null
+            ? `Spent $${Number(eng.spent_to_date).toLocaleString('en-US', { minimumFractionDigits: 2 })}<br />Billed $${Number(eng.billed_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+            : `Logged ${Number(eng.logged_hours || 0).toFixed(1)}h<br />Planned ${Number(eng.planned_hours || 0).toFixed(1)}h`
+        }</td>
+        <td class="mono">${escapePrintHtml(String(eng.status || '').replace('_', ' ').toUpperCase())}</td>
+      </tr>`)
+      .join('');
+
+    printHtmlDocument({
+      title: 'Engagements & Program Draw-Down Report',
+      filename: `Engagements-Report-${new Date().toISOString().slice(0, 10)}`,
+      orientation: 'landscape',
+      htmlBody: `
+        <header class="pdf-header">
+          <div>
+            <div class="pdf-kicker">Loss Control Operating System</div>
+            <h1 class="pdf-title">Engagements &amp; Program Draw-Down Summary</h1>
+          </div>
+          <div class="pdf-meta">
+            <span class="pdf-badge">${showPortfolioFees ? 'Fees & Budgets' : 'Hours-Only Mode'}</span><br />
+            View: ${escapePrintHtml(view.replace(/_/g, ' ').toUpperCase())}<br />
+            Programs: ${sorted.length}
+          </div>
+        </header>
+        ${kpisHtml}
+        <section class="pdf-section">
+          <h2>Active Programs (${sorted.length})</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Program / Term</th>
+                <th>Source / Broker / Policyholder</th>
+                <th>Model</th>
+                <th>Deliverables</th>
+                <th>${showPortfolioFees ? 'Annual Budget' : 'Budgeted Hours'}</th>
+                <th>${showPortfolioFees ? 'Spent / Billed' : 'Logged / Planned'}</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>${tableRowsHtml}</tbody>
+          </table>
+        </section>
+      `,
+    });
   }
 
   async function handleCreateEngagement(e: React.FormEvent) {
@@ -425,7 +514,7 @@ export default function EngagementsManager({
 
       {/* Multi-View Engagements Directory */}
       <div className="card">
-        <div className="card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div className="card-head no-print" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {(
               [
@@ -452,7 +541,7 @@ export default function EngagementsManager({
             <button type="button" className="btn btn-sm" onClick={exportCSV}>
               Export CSV
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => window.print()}>
+            <button type="button" className="btn btn-sm" onClick={handlePrintEngagementsPdf}>
               Export PDF
             </button>
             {canManageBilling && (

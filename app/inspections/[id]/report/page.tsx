@@ -1,7 +1,9 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Pill } from '@/components/ui';
 import PrintReportBar from '@/components/PrintReportBar';
+import QcReviewPanel from '@/components/QcReviewPanel';
 import { getInspectionReportData, canActOn } from '@/lib/queries';
 import { one, q, nowSql } from '@/lib/db';
 import { sha256Hex } from '@/lib/security';
@@ -15,6 +17,30 @@ import { guardAccent } from '@/lib/color';
 import { fmtDate, fmtShort, recState, STATE_LABEL, PRIORITY_DAYS, MATURITY } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ mode?: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const sp = await searchParams;
+  const data = await getInspectionReportData(id);
+  if (!data) return { title: `Inspection Report ${id}` };
+  const modeLabel =
+    sp.mode === 'letter'
+      ? 'Cover Letter'
+      : sp.mode === 'photos'
+      ? 'Photo Appendix'
+      : sp.mode === 'response'
+      ? '30-Day Response Form'
+      : 'Full Report';
+  return {
+    title: `${data.insp.id} - ${data.insp.member} - ${modeLabel}`,
+  };
+}
 
 const AUTO_RATING_LABELS: Record<string, string> = {
   score_1: '1 — Excellent',
@@ -37,7 +63,7 @@ export default async function InspectionReportPage({
   const data = await getInspectionReportData(id);
   if (!data) notFound();
 
-  const { insp, tenant, tallies, sections, answers, findings, photos, maturity } = data;
+  const { insp, tenant, tallies, sections, answers, findings, photos, maturity, qcEvents } = data;
 
   // ---------- 4-Way Report Auth Gate (v0.0.3 S4 Security Remediation) ----------
   const [teamSess, platSess, portalSess] = await Promise.all([
@@ -223,9 +249,15 @@ export default async function InspectionReportPage({
                     ? 'Part II Construction Jobsite RCA'
                     : 'Full Field Inspection Report';
 
+  const pdfFilename = `${insp.id} - ${insp.member} - ${modeBadgeLabel}`;
+  const qcStatus = (insp.effective_qc_status || (insp.submitted_at ? 'approved' : 'draft')) as
+    | 'draft'
+    | 'in_qc'
+    | 'sent_back'
+    | 'approved';
+
   return (
-    <div style={{ minHeight: '100vh', background: '#fff', color: 'var(--ink)', ['--acc' as string]: accent }}>
-      <style>{`@media print { .no-print { display: none !important; } body { background: #fff !important; } }`}</style>
+    <div className="report-page-bg" style={{ minHeight: '100vh', background: '#fff', color: 'var(--ink)', ['--acc' as string]: accent }}>
       <PrintReportBar
         id={insp.id}
         entityType="inspection"
@@ -235,9 +267,26 @@ export default async function InspectionReportPage({
         shareToken={validShareToken}
         backHref={backHref}
         backLabel={backLabel}
+        pdfFilename={pdfFilename}
       />
 
-      <div style={{ maxWidth: 940, margin: '0 auto', padding: '36px 28px 64px', display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div className="report-sheet" style={{ maxWidth: 940, margin: '0 auto', padding: '36px 28px 64px', display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {teamSess && !validShareToken && (
+          <QcReviewPanel
+            entityType="inspection"
+            entityId={insp.id}
+            qcStatus={qcStatus}
+            qcNotes={insp.qc_notes}
+            qcReviewerName={insp.qc_reviewer_name}
+            qcReviewedAt={insp.qc_reviewed_at}
+            canApproveQc={teamSess.permissions.has('team:qc.approve')}
+            canExecute={teamSess.permissions.has('team:inspections.execute')}
+            editHref={!insp.submitted_at && qcStatus !== 'in_qc' ? `/field/${insp.id}` : undefined}
+            events={qcEvents}
+            compact
+          />
+        )}
+
         {/* White-Labeled Report Header */}
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, paddingBottom: 16, borderBottom: '3px solid var(--acc)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -255,6 +304,17 @@ export default async function InspectionReportPage({
             <span className="pill" style={{ background: 'var(--acc)', fontSize: 10.5, padding: '4px 10px' }}>
               {modeBadgeLabel}
             </span>
+            {!insp.submitted_at && (
+              <div style={{ marginTop: 4 }}>
+                <Pill kind={qcStatus === 'sent_back' ? 'overdue' : 'amber'}>
+                  {qcStatus === 'in_qc'
+                    ? 'Pending QC Approval'
+                    : qcStatus === 'sent_back'
+                    ? 'Draft · Revisions Requested'
+                    : 'Draft / Pending QC Review'}
+                </Pill>
+              </div>
+            )}
             <div className="kicker" style={{ marginTop: 6 }}>
               Record {insp.id} · {insp.form_code} v{insp.form_version}
               {insp.group_code ? ` · ${insp.group_code}` : ''}
@@ -967,7 +1027,7 @@ export default async function InspectionReportPage({
                 {sections.map((sec: any) => {
                   const secAnswers = answers.filter((a: any) => a.section_no === sec.section_no);
                   return (
-                    <div key={sec.section_no} className="frame" style={{ pageBreakInside: 'avoid' }}>
+                    <div key={sec.section_no} className="frame">
                       <div className="panel-head">
                         <h2>Section {sec.section_no} · {sec.name}</h2>
                         <span className="kicker">{secAnswers.length} items</span>

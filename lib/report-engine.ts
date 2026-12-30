@@ -2,6 +2,8 @@ import { q } from './db';
 import { Session, can } from './session';
 import { crewIds, canSessionViewFees, listEngagements, listWorkJobs } from './queries';
 import { sanitizeCsvCell } from './security';
+import { isEnterprisePlan } from './acl-catalog';
+import { ensureQcSchema } from './qc';
 import {
   REPORT_PRESETS,
   REPORT_SUBJECTS,
@@ -109,6 +111,7 @@ async function fetchSubjectRows(
   const groupScopes = s.groupScopes;
 
   if (subject === 'inspections') {
+    await ensureQcSchema();
     const params: unknown[] = [s.tenantId];
     let where = 'i.tenant_id = ?';
     if (crew) {
@@ -121,7 +124,12 @@ async function fetchSubjectRows(
     }
     const rows = await q<any>(
       `SELECT i.id, LEFT(i.started_at, 10) AS started_at, LEFT(i.submitted_at, 10) AS submitted_at,
-              IF(i.submitted_at IS NOT NULL, 'Submitted', 'Draft') AS status,
+              CASE
+                WHEN i.submitted_at IS NOT NULL THEN 'Approved & Locked'
+                WHEN i.qc_status = 'in_qc' THEN 'In QC'
+                WHEN i.qc_status = 'sent_back' THEN 'Sent Back'
+                ELSE 'Draft'
+              END AS status,
               m.id AS member_id, m.name AS member_name, m.group_id, COALESCE(g.code, 'UNGROUPED') AS group_code,
               st.name AS site_name, st.jurisdiction,
               i.form_code, f.name AS form_name, f.scale, i.consultant_id, u.name AS consultant,
@@ -406,11 +414,12 @@ async function fetchSubjectRows(
       : Promise.resolve([]),
   ]);
 
-  const tenantPolicyRow = await q<{ fee_visibility_mode: string | null }>(
-    'SELECT fee_visibility_mode FROM tenants WHERE id=?',
+  const tenantPolicyRow = await q<{ fee_visibility_mode: string | null; plan: string | null }>(
+    'SELECT fee_visibility_mode, plan FROM tenants WHERE id=?',
     [s.tenantId]
   );
   const feePolicy = tenantPolicyRow[0]?.fee_visibility_mode || 'acl_per_user';
+  const tenantPlan = tenantPolicyRow[0]?.plan || 'professional';
 
   const aclMapped = teamUsers.map(u => {
     const defaultFee = u.role === 'owner' || u.role === 'admin';
@@ -427,7 +436,13 @@ async function fetchSubjectRows(
       subject_name: u.name,
       identifier: u.email,
       scope_or_role: u.role,
-      state_or_year: u.is_complimentary_seat ? 'Complimentary ($0)' : 'Paid Seat',
+      state_or_year: u.is_complimentary_seat
+        ? 'Complimentary ($0)'
+        : isEnterprisePlan(tenantPlan) && u.role === 'owner'
+        ? 'Enterprise Free Owner ($0)'
+        : u.role === 'admin' || u.role === 'viewer'
+        ? 'Free Role ($0)'
+        : 'Paid Seat',
       status: u.status,
       primary_metric: 1,
       secondary_value: hasFeeAccess ? 'Fee Access: Allowed' : 'Fee Access: Hours-Only',

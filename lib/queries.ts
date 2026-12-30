@@ -1,6 +1,8 @@
 import { q, one } from './db';
 import { can, type Session } from './session';
 import { todayISO, type RecStatus, type Priority } from './format';
+import { ENTERPRISE_FREE_OWNER_SEATS, isEnterprisePlan } from './acl-catalog';
+import { ensureQcSchema, effectiveInspectionQcStatus, listQcEvents } from './qc';
 
 // Supervisors see their crew; consultants see their own work; owners, admins, underwriting & viewers see tenant-wide (subject to groupScopes).
 export async function crewIds(s: Session): Promise<string[] | null> {
@@ -85,7 +87,13 @@ export async function listAllTenants() {
   const rows = await q<any>(
     `SELECT t.id, t.name, t.custom_domain, t.email_sender, t.email_sender_verified, t.accent, t.logo_key,
             t.brand_scopes, t.group_label, t.seats_purchased, t.plan, t.status, t.payment_provider, t.created_at,
-            (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role NOT IN ('admin','viewer') AND u.is_complimentary_seat = 0 AND u.status <> 'suspended') AS paid_seats_used,
+            (
+              (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role NOT IN ('admin','viewer','owner') AND u.is_complimentary_seat = 0 AND u.status <> 'suspended')
+              + CASE WHEN LOWER(t.plan) = 'enterprise'
+                  THEN GREATEST(0, (SELECT COUNT(*) FROM users u2 WHERE u2.tenant_id = t.id AND u2.role = 'owner' AND u2.is_complimentary_seat = 0 AND u2.status <> 'suspended') - 2)
+                  ELSE (SELECT COUNT(*) FROM users u2 WHERE u2.tenant_id = t.id AND u2.role = 'owner' AND u2.is_complimentary_seat = 0 AND u2.status <> 'suspended')
+                END
+            ) AS paid_seats_used,
             (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) AS total_users,
             (SELECT COUNT(*) FROM members m WHERE m.tenant_id = t.id) AS member_count,
             (SELECT COUNT(*) FROM inspections i WHERE i.tenant_id = t.id) AS inspection_count,
@@ -160,48 +168,63 @@ export async function getRec(s: Session, id: string) {
 }
 
 export async function listInspections(s: Session, search = '') {
+  await ensureQcSchema();
   const crew = await crewIds(s);
   const params: unknown[] = [s.tenantId];
   let where = 'i.tenant_id = ?';
   if (crew) { where += ' AND i.consultant_id IN (?)'; params.push(crew); }
   if (s.groupScopes.length) { where += ' AND m.group_id IN (?)'; params.push(s.groupScopes); }
   if (search) { where += ' AND CONCAT_WS(" ", m.name, st.name, f.name, f.code, u.name) LIKE ?'; params.push('%' + search + '%'); }
-  return q<any>(
-    `SELECT i.id, i.started_at, i.submitted_at, i.form_code, f.name AS form_name, f.scale, f.category, u.name AS consultant, m.name AS member, st.name AS site, st.jurisdiction,
+  const rows = await q<any>(
+    `SELECT i.id, i.started_at, i.submitted_at, i.qc_status, i.qc_submitted_at, i.qc_reviewed_at, i.qc_notes,
+            i.form_code, f.name AS form_name, f.scale, f.category, u.name AS consultant, qcr.name AS qc_reviewer_name,
+            m.name AS member, st.name AS site, st.jurisdiction,
             (SELECT COUNT(*) FROM answers a WHERE a.inspection_id = i.id AND a.value IN ('unsafe','not_addressed','needs_improvement')) AS unsafe,
             (SELECT COUNT(*) FROM recommendations r WHERE r.inspection_id = i.id) AS recs
        FROM inspections i JOIN forms f ON f.code = i.form_code JOIN users u ON u.id = i.consultant_id
+       LEFT JOIN users qcr ON qcr.id = i.qc_reviewed_by
        JOIN sites st ON st.id = i.site_id JOIN members m ON m.id = st.member_id
       WHERE ${where} ORDER BY i.started_at DESC`,
     params
   );
+  return rows.map(r => ({
+    ...r,
+    effective_qc_status: effectiveInspectionQcStatus(r),
+  }));
 }
 
 export async function getInspection(s: Session, id: string) {
+  await ensureQcSchema();
   const insp = await one<any>(
-    `SELECT i.*, f.name AS form_name, f.scale, f.category, u.name AS consultant, m.name AS member, m.group_id, st.name AS site, st.jurisdiction,
+    `SELECT i.*, f.name AS form_name, f.scale, f.category, u.name AS consultant, qcr.name AS qc_reviewer_name,
+            m.name AS member, m.group_id, st.name AS site, st.jurisdiction,
             (SELECT name FROM member_contacts c WHERE c.member_id = m.id AND c.is_primary = 1 LIMIT 1) AS contact,
             (SELECT COUNT(*) FROM questions qq WHERE qq.form_code = i.form_code) AS question_count
        FROM inspections i JOIN forms f ON f.code = i.form_code JOIN users u ON u.id = i.consultant_id
+       LEFT JOIN users qcr ON qcr.id = i.qc_reviewed_by
        JOIN sites st ON st.id = i.site_id JOIN members m ON m.id = st.member_id
       WHERE i.id = ? AND i.tenant_id = ?`,
     [id, s.tenantId]
   );
   if (!insp || !(await canActOn(s, insp.consultant_id))) return null;
   if (s.groupScopes.length && (!insp.group_id || !s.groupScopes.includes(insp.group_id))) return null;
-  const tallies = await q<{ value: string; n: number }>('SELECT value, COUNT(*) AS n FROM answers WHERE inspection_id=? GROUP BY value', [id]);
-  const findings = await q<any>(
-    `SELECT r.id, r.rec_number, r.title, r.text, r.original_text, r.revised_at, rev.name AS revised_by_name,
-            r.trigger_type, r.scope, r.is_loss_trend, r.priority, r.due_on, r.status, COALESCE(r.question_id, 'ADD') AS question_id, r.question_key,
-            COALESCE(fs.name, 'Additional Findings') AS section_name, g.code AS reg_code, g.source_url AS reg_source_url
-       FROM recommendations r
-       LEFT JOIN questions qn ON qn.form_code = ? AND qn.question_id = r.question_id
-       LEFT JOIN form_sections fs ON fs.form_code = ? AND fs.section_no = COALESCE(r.section_no, qn.section_no)
-       LEFT JOIN regulations g ON g.reg_id = r.reg_id
-       LEFT JOIN users rev ON rev.id = r.revised_by
-      WHERE r.inspection_id = ? ORDER BY COALESCE(qn.sort_order, 9999), r.id`,
-    [insp.form_code, insp.form_code, id]
-  );
+  insp.effective_qc_status = effectiveInspectionQcStatus(insp);
+  const [tallies, findings, qcEvents] = await Promise.all([
+    q<{ value: string; n: number }>('SELECT value, COUNT(*) AS n FROM answers WHERE inspection_id=? GROUP BY value', [id]),
+    q<any>(
+      `SELECT r.id, r.rec_number, r.title, r.text, r.original_text, r.revised_at, rev.name AS revised_by_name,
+              r.trigger_type, r.scope, r.is_loss_trend, r.priority, r.due_on, r.status, COALESCE(r.question_id, 'ADD') AS question_id, r.question_key,
+              COALESCE(fs.name, 'Additional Findings') AS section_name, g.code AS reg_code, g.source_url AS reg_source_url
+         FROM recommendations r
+         LEFT JOIN questions qn ON qn.form_code = ? AND qn.question_id = r.question_id
+         LEFT JOIN form_sections fs ON fs.form_code = ? AND fs.section_no = COALESCE(r.section_no, qn.section_no)
+         LEFT JOIN regulations g ON g.reg_id = r.reg_id
+         LEFT JOIN users rev ON rev.id = r.revised_by
+        WHERE r.inspection_id = ? ORDER BY COALESCE(qn.sort_order, 9999), r.id`,
+      [insp.form_code, insp.form_code, id]
+    ),
+    listQcEvents(s.tenantId, { entityType: 'inspection', entityId: id, jobId: insp.job_id || null }),
+  ]);
   const maturity = insp.scale === 'maturity'
     ? await q<any>(
         `SELECT fs.section_no, fs.name,
@@ -214,7 +237,7 @@ export async function getInspection(s: Session, id: string) {
         [id, insp.form_code]
       )
     : [];
-  return { insp, tallies: Object.fromEntries(tallies.map(t => [t.value, Number(t.n)])), findings, maturity };
+  return { insp, tallies: Object.fromEntries(tallies.map(t => [t.value, Number(t.n)])), findings, maturity, qcEvents };
 }
 
 export async function listVisits(s: Session, limit?: number) {
@@ -530,24 +553,45 @@ export async function listBookRecommendations(tenantId?: string | null) {
 }
 
 export async function seatUsage(s: Session) {
-  const [rows, paidRow] = await Promise.all([
-    q<{ role: string; n: number }>("SELECT role, COUNT(*) AS n FROM users WHERE tenant_id=? AND status <> 'suspended' GROUP BY role", [s.tenantId]),
-    one<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM users WHERE tenant_id=? AND status <> 'suspended' AND role NOT IN ('admin','viewer') AND is_complimentary_seat = 0",
+  const [users, t] = await Promise.all([
+    q<{ role: string; is_complimentary_seat: number }>(
+      "SELECT role, is_complimentary_seat FROM users WHERE tenant_id=? AND status <> 'suspended'",
       [s.tenantId]
     ),
+    getTenant(s),
   ]);
-  const by = Object.fromEntries(rows.map(r => [r.role, Number(r.n)])) as Record<string, number>;
-  // Admin, Viewer, and Platform-Attached Complimentary users consume 0 licensed client seats
-  const paid = Number(paidRow?.n ?? 0);
-  const t = await getTenant(s);
-  return { by, paid, purchased: t.seats_purchased, free: t.seats_purchased - paid };
+  const by: Record<string, number> = {};
+  let nonOwnerPaid = 0;
+  let nonCompOwners = 0;
+  for (const u of users) {
+    by[u.role] = (by[u.role] ?? 0) + 1;
+    if (Boolean(u.is_complimentary_seat)) continue;
+    if (u.role === 'admin' || u.role === 'viewer') continue;
+    if (u.role === 'owner') nonCompOwners++;
+    else nonOwnerPaid++;
+  }
+  const enterprise = isEnterprisePlan(t.plan);
+  const includedOwnerSeats = enterprise ? ENTERPRISE_FREE_OWNER_SEATS : 0;
+  const freeOwnersUsed = enterprise ? Math.min(ENTERPRISE_FREE_OWNER_SEATS, nonCompOwners) : 0;
+  const paidOwners = enterprise ? Math.max(0, nonCompOwners - ENTERPRISE_FREE_OWNER_SEATS) : nonCompOwners;
+  const paid = nonOwnerPaid + paidOwners;
+  return {
+    by,
+    paid,
+    purchased: t.seats_purchased,
+    free: t.seats_purchased - paid,
+    plan: t.plan || 'professional',
+    includedOwnerSeats,
+    freeOwnersUsed,
+  };
 }
 
 export async function getInspectionReportData(id: string) {
+  await ensureQcSchema();
   const insp = await one<any>(
     `SELECT i.*, f.name AS form_name, f.scale, f.category, f.industry, f.shield_code, f.description AS form_description,
             u.name AS consultant, u.email AS consultant_email,
+            qcr.name AS qc_reviewer_name,
             m.id AS member_id, m.name AS member, m.city AS member_city, m.group_id AS group_id,
             m.description_of_operations AS member_operations, m.employee_count AS member_employees,
             m.broker_name, m.broker_email, m.broker_firm, m.watch_tier,
@@ -560,6 +604,7 @@ export async function getInspectionReportData(id: string) {
        FROM inspections i
        JOIN forms f ON f.code = i.form_code
        JOIN users u ON u.id = i.consultant_id
+       LEFT JOIN users qcr ON qcr.id = i.qc_reviewed_by
        JOIN sites st ON st.id = i.site_id
        JOIN members m ON m.id = st.member_id
        LEFT JOIN tenant_member_groups g ON g.id = m.group_id
@@ -567,6 +612,7 @@ export async function getInspectionReportData(id: string) {
     [id]
   );
   if (!insp) return null;
+  insp.effective_qc_status = effectiveInspectionQcStatus(insp);
   if (typeof insp.meta_json === 'string' && insp.meta_json.trim()) {
     try { insp.meta = JSON.parse(insp.meta_json); } catch { insp.meta = {}; }
   } else {
@@ -625,6 +671,8 @@ export async function getInspectionReportData(id: string) {
       )
     : [];
 
+  const qcEvents = await listQcEvents(insp.tenant_id, { entityType: 'inspection', entityId: id, jobId: insp.job_id || null });
+
   return {
     insp,
     tenant,
@@ -634,6 +682,7 @@ export async function getInspectionReportData(id: string) {
     findings,
     photos,
     maturity,
+    qcEvents,
   };
 }
 
@@ -737,6 +786,7 @@ export async function listEngagements(s: Session) {
 }
 
 export async function listWorkJobs(s: Session) {
+  await ensureQcSchema();
   const [{ canViewFees }, crew] = await Promise.all([canSessionViewFees(s), crewIds(s)]);
   const params: unknown[] = [s.tenantId];
   let extra = '';
@@ -752,6 +802,7 @@ export async function listWorkJobs(s: Session) {
             m.name AS member_name,
             st.name AS site_name, st.jurisdiction,
             u.name AS assigned_to_name,
+            qcr.name AS qc_reviewer_name,
             COALESCE((SELECT SUM(te.mon_hrs + te.tue_hrs + te.wed_hrs + te.thu_hrs + te.fri_hrs + te.sat_hrs + te.sun_hrs)
                         FROM timesheet_entries te WHERE te.job_id = j.id), 0) AS logged_hours
        FROM work_jobs j
@@ -761,8 +812,9 @@ export async function listWorkJobs(s: Session) {
        LEFT JOIN members m ON m.id = j.member_id
        LEFT JOIN sites st ON st.id = j.site_id
        LEFT JOIN users u ON u.id = j.assigned_to
+       LEFT JOIN users qcr ON qcr.id = j.qc_reviewed_by
       WHERE j.tenant_id=?${extra}
-      ORDER BY FIELD(j.status,'received','scheduled','visit_done','client_submitted','in_qc','delivered'), j.due_date, j.id`,
+      ORDER BY FIELD(j.status,'sent_back','in_qc','received','scheduled','visit_done','client_submitted','delivered'), j.due_date, j.id`,
     params
   );
   return rows.map(r => {
@@ -830,22 +882,25 @@ export async function listObservations(s: Session, memberId?: string) {
 }
 
 export async function listQuickReports(s: Session) {
+  await ensureQcSchema();
   const { canViewFees } = await canSessionViewFees(s);
   const rows = await q<any>(
     `SELECT qr.*,
             m.name AS member_name,
             st.name AS site_name, st.jurisdiction,
             u.name AS author_name,
+            qcr.name AS qc_reviewer_name,
             j.title AS job_title, j.carrier_ref, j.fee, j.budgeted_hours,
             e.title AS program_title, e.display_mode AS engagement_display_mode
        FROM quick_reports qr
        JOIN members m ON m.id = qr.member_id
        LEFT JOIN sites st ON st.id = qr.site_id
        JOIN users u ON u.id = qr.author_id
+       LEFT JOIN users qcr ON qcr.id = qr.qc_reviewed_by
        LEFT JOIN work_jobs j ON j.id = qr.job_id
        LEFT JOIN engagements e ON e.id = j.engagement_id
       WHERE qr.tenant_id=?
-      ORDER BY qr.created_at DESC`,
+      ORDER BY FIELD(qr.status,'sent_back','in_qc','draft','submitted','delivered'), qr.created_at DESC`,
     [s.tenantId]
   );
   return rows.map(r => ({
@@ -858,11 +913,13 @@ export async function listQuickReports(s: Session) {
 }
 
 export async function getQuickReportById(id: string, showFees = false) {
+  await ensureQcSchema();
   const r = await one<any>(
     `SELECT qr.*,
             m.name AS member_name, m.city AS member_city, m.group_id AS group_id,
             st.name AS site_name, st.address AS site_address, st.jurisdiction,
             u.name AS author_name, u.email AS author_email,
+            qcr.name AS qc_reviewer_name,
             j.title AS job_title, j.carrier_ref, j.requested_by, j.fee, j.budgeted_hours,
             e.title AS program_title, e.display_mode AS engagement_display_mode,
             src.name AS source_name
@@ -870,6 +927,7 @@ export async function getQuickReportById(id: string, showFees = false) {
        JOIN members m ON m.id = qr.member_id
        LEFT JOIN sites st ON st.id = qr.site_id
        JOIN users u ON u.id = qr.author_id
+       LEFT JOIN users qcr ON qcr.id = qr.qc_reviewed_by
        LEFT JOIN work_jobs j ON j.id = qr.job_id
        LEFT JOIN engagements e ON e.id = j.engagement_id
        LEFT JOIN sources src ON src.id = j.source_id
@@ -877,10 +935,13 @@ export async function getQuickReportById(id: string, showFees = false) {
     [id]
   );
   if (!r) return null;
-  const tenant = await one<any>(
-    'SELECT id, name, custom_domain, email_sender, accent, logo_key, brand_scopes, group_label FROM tenants WHERE id=?',
-    [r.tenant_id]
-  );
+  const [tenant, qcEvents] = await Promise.all([
+    one<any>(
+      'SELECT id, name, custom_domain, email_sender, accent, logo_key, brand_scopes, group_label FROM tenants WHERE id=?',
+      [r.tenant_id]
+    ),
+    listQcEvents(r.tenant_id, { entityType: 'quick_report', entityId: id, jobId: r.job_id || null }),
+  ]);
   if (tenant && typeof tenant.brand_scopes === 'string') tenant.brand_scopes = JSON.parse(tenant.brand_scopes);
   const feeVisible = showFees && r.engagement_display_mode !== 'hours_only';
   return {
@@ -888,6 +949,7 @@ export async function getQuickReportById(id: string, showFees = false) {
     fee: feeVisible && r.fee !== null ? Number(r.fee) : null,
     budgeted_hours: r.budgeted_hours !== null && r.budgeted_hours !== undefined ? Number(r.budgeted_hours) : null,
     tenant,
+    qcEvents,
     sections: typeof r.sections_json === 'string' ? JSON.parse(r.sections_json) : r.sections_json,
     photos: typeof r.photos_json === 'string' ? JSON.parse(r.photos_json) : r.photos_json,
   };
@@ -1066,6 +1128,7 @@ export async function listCrmNotes(
 }
 
 export async function getMemberDossier(s: Session, memberId: string) {
+  await ensureQcSchema();
   const members = await listMembers(s);
   const member = members.find(m => m.id === memberId);
   if (!member) return null;
@@ -1089,7 +1152,7 @@ export async function getMemberDossier(s: Session, memberId: string) {
     listCrmNotes(s, { memberId, limit: 200 }),
     listCrmFlags(s.tenantId),
     q<any>(
-      `SELECT i.id, i.started_at, i.submitted_at, i.form_code, f.name AS form_name, f.scale,
+      `SELECT i.id, i.started_at, i.submitted_at, i.qc_status, i.form_code, f.name AS form_name, f.scale,
               st.name AS site_name, st.jurisdiction, u.name AS consultant_name,
               (SELECT COUNT(*) FROM recommendations r WHERE r.inspection_id = i.id) AS rec_count
          FROM inspections i

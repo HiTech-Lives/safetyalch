@@ -1,18 +1,32 @@
 import Link from 'next/link';
 import { PageHeader, Frame, Pill } from '@/components/ui';
 import { getSession } from '@/lib/session';
-import { listRecs, listVisits, listMembers } from '@/lib/queries';
+import { listRecs, listVisits, listMembers, listInspections, listWorkJobs } from '@/lib/queries';
 import { recState, STATE_LABEL, fmtDate, fmtShort, fmtDay, todayISO, daysBetween, shortName } from '@/lib/format';
 
 export default async function TodayPage() {
   const s = await getSession();
-  const [recs, visits, members] = await Promise.all([listRecs(s), listVisits(s, 5), listMembers(s)]);
+  const [recs, visits, members, inspections, jobs] = await Promise.all([
+    listRecs(s),
+    listVisits(s, 5),
+    listMembers(s),
+    listInspections(s),
+    listWorkJobs(s),
+  ]);
   const today = todayISO();
   const withState = recs.map(r => ({ ...r, state: recState(r.status, r.due_on) }));
   const count = (k: string) => withState.filter(r => (k === 'open' ? r.status === 'open' : r.state === k)).length;
   const dueSoon = withState.filter(r => r.state === 'open' && daysBetween(today, r.due_on) <= 7).length;
   const attention = withState.filter(r => r.state === 'overdue' || r.state === 'pending').slice(0, 7);
   const unassigned = s.role === 'supervisor' ? [] : members.filter(m => m.team.length === 0);
+
+  const sentBackCount =
+    inspections.filter(i => i.effective_qc_status === 'sent_back').length +
+    jobs.filter(j => j.status === 'sent_back').length;
+  const inQcCount =
+    inspections.filter(i => i.effective_qc_status === 'in_qc').length +
+    jobs.filter(j => j.status === 'in_qc').length;
+  const canApproveQc = s.permissions.has('team:qc.approve');
 
   const stats = [
     { k: 'Open', v: count('open'), h: 'recommendations', tab: 'Open' },
@@ -25,6 +39,24 @@ export default async function TodayPage() {
     <>
       <PageHeader title="Today" subtitle={fmtDate(today) + ' · ' + s.user.name} />
       <div className="content">
+        {sentBackCount > 0 && (
+          <Link href="/inspections" className="banner warn" style={{ borderColor: 'var(--bad)', background: 'var(--bad1)', color: 'var(--bad7)' }}>
+            <Pill kind="overdue">Sent Back</Pill>
+            <span style={{ flex: 1 }}>
+              {sentBackCount} report{sentBackCount === 1 ? ' was' : 's were'} sent back from QC requesting revisions. Fix and resubmit to QC.
+            </span>
+            <b>Review →</b>
+          </Link>
+        )}
+        {canApproveQc && inQcCount > 0 && (
+          <Link href="/work-queue" className="banner warn">
+            <Pill kind="amber">In QC</Pill>
+            <span style={{ flex: 1 }}>
+              {inQcCount} item{inQcCount === 1 ? ' is' : 's are'} waiting for your QC review and approval before release.
+            </span>
+            <b>Open QC Queue →</b>
+          </Link>
+        )}
         {unassigned.length > 0 && (
           <Link href="/members" className="banner warn">
             <Pill kind="unassigned">Unassigned</Pill>

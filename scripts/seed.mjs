@@ -518,4 +518,6 @@ const { runMigrateV003 } = await import('./migrate-v003.mjs');
 await runMigrateV003(conn);
 const { runMigrateV004 } = await import('./migrate-v004.mjs');
 await runMigrateV004(conn);
+const { runMigrateV005 } = await import('./migrate-v005.mjs');
+await runMigrateV005(conn);
 await conn.end();

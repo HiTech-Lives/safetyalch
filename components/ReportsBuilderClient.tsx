@@ -11,6 +11,7 @@ import {
   getVisibleColumnsForSubject,
 } from '@/lib/report-catalog';
 import type { ExecutedReportResult, PivotSummaryRow } from '@/lib/report-engine';
+import { escapePrintHtml, printHtmlDocument } from '@/lib/print-pdf';
 
 const STACK_COLORS = ['#4b2454', '#1f4f6e', '#2d6a4f', '#9a5b13', '#8b2635', '#5b5652'];
 
@@ -39,6 +40,9 @@ export default function ReportsBuilderClient({
   canViewFees,
   canCustomBuilder,
   canShareReports,
+  tenantName = 'The Safety Alchemist',
+  tenantLogo = '/brand/logo.png',
+  tenantAccent = '#12322A',
 }: {
   initialResult: ExecutedReportResult;
   savedPresets: any[];
@@ -49,6 +53,9 @@ export default function ReportsBuilderClient({
   canViewFees: boolean;
   canCustomBuilder: boolean;
   canShareReports: boolean;
+  tenantName?: string;
+  tenantLogo?: string;
+  tenantAccent?: string;
 }) {
   const router = useRouter();
   const initialPreset = REPORT_PRESETS[0];
@@ -223,10 +230,152 @@ export default function ReportsBuilderClient({
     return { items, maxVal };
   }, [result.summaryRows, result.metricAgg]);
 
+  function handlePrintReportPdf() {
+    const activeFilters: string[] = [];
+    if (spec.filters.search) activeFilters.push(`Search: "${spec.filters.search}"`);
+    if (spec.filters.dateFrom) activeFilters.push(`From: ${spec.filters.dateFrom}`);
+    if (spec.filters.dateTo) activeFilters.push(`To: ${spec.filters.dateTo}`);
+    if (spec.filters.memberIds?.length) activeFilters.push(`Member filter active`);
+    if (spec.filters.groupIds?.length) activeFilters.push(`Group filter active`);
+    if (spec.filters.jurisdictions?.length) activeFilters.push(`Jurisdiction: ${spec.filters.jurisdictions.join(', ')}`);
+    if (spec.filters.watchTiers?.length) activeFilters.push(`Watch Tier: ${spec.filters.watchTiers.join(', ')}`);
+
+    const chartHtml =
+      spec.chartMode !== 'none' && chartData.items.length > 0
+        ? `<section class="pdf-section">
+             <h2>Visual Breakdown (${spec.chartMode === 'stacked' ? '100% Stacked Bar' : 'Horizontal Bar'})</h2>
+             <div class="pdf-chart">
+               ${chartData.items
+                 .map(item => {
+                   const bar =
+                     spec.chartMode === 'stacked'
+                       ? item.segments
+                           .map((seg, i) => {
+                             const pct = item.total > 0 ? (seg.value / item.total) * 100 : 0;
+                             return `<div style="width:${pct}%;background:${STACK_COLORS[i % STACK_COLORS.length]};height:100%" title="${escapePrintHtml(seg.label)}: ${seg.value}"></div>`;
+                           })
+                           .join('')
+                       : `<div style="width:${Math.min(100, (item.total / chartData.maxVal) * 100)}%;background:${escapePrintHtml(tenantAccent)};height:100%"></div>`;
+                   return `<div class="pdf-bar-row">
+                     <div class="pdf-bar-label"><strong>${escapePrintHtml(item.group)}</strong><span class="mono">${Math.round(item.total * 100) / 100}</span></div>
+                     <div class="pdf-bar-track">${bar}</div>
+                   </div>`;
+                 })
+                 .join('')}
+             </div>
+           </section>`
+        : '';
+
+    const pivotHtml = result.summaryRows.length
+      ? `<section class="pdf-section">
+           <h2>Pivot Summary</h2>
+           <table>
+             <thead>
+               <tr>
+                 <th>Group</th>
+                 ${result.groupBySecondary ? '<th>Sub-Group</th>' : ''}
+                 <th>Count</th>
+                 <th>Sum</th>
+                 <th>Avg</th>
+                 <th>% Share</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${result.summaryRows
+                 .map(
+                   sr => `<tr>
+                     <td><strong>${escapePrintHtml(sr.groupPrimary)}</strong></td>
+                     ${result.groupBySecondary ? `<td>${escapePrintHtml(sr.groupSecondary || '—')}</td>` : ''}
+                     <td class="mono">${sr.count}</td>
+                     <td class="mono">${sr.sum}</td>
+                     <td class="mono">${sr.avg}</td>
+                     <td class="mono">${sr.pctOfTotal}%</td>
+                   </tr>`
+                 )
+                 .join('')}
+             </tbody>
+           </table>
+         </section>`
+      : '';
+
+    const recordsHtml = `<section class="pdf-section">
+      <h2>Underlying Records (${result.rows.length})</h2>
+      <table>
+        <thead>
+          <tr>${result.columns.map(col => `<th>${escapePrintHtml(col.label)}</th>`).join('')}</tr>
+        </thead>
+        <tbody>
+          ${
+            result.rows.length
+              ? result.rows
+                  .map(
+                    row =>
+                      `<tr>${result.columns
+                        .map(
+                          col =>
+                            `<td${col.type !== 'string' ? ' class="mono"' : ''}>${escapePrintHtml(
+                              formatCellValue(row[col.key], col.type)
+                            )}</td>`
+                        )
+                        .join('')}</tr>`
+                  )
+                  .join('')
+              : `<tr><td colspan="${Math.max(1, result.columns.length)}">No records match the active filter combination.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </section>`;
+
+    const logoUrl = tenantLogo.startsWith('http')
+      ? tenantLogo
+      : `${window.location.origin}${tenantLogo.startsWith('/') ? '' : '/'}${tenantLogo}`;
+
+    const htmlBody = `
+      <header class="pdf-header">
+        <div class="pdf-brand">
+          <img src="${escapePrintHtml(logoUrl)}" alt="${escapePrintHtml(tenantName)}" />
+          <div>
+            <div class="pdf-kicker">${escapePrintHtml(tenantName)} · Analytics Report</div>
+            <h1 class="pdf-title">${escapePrintHtml(reportTitle || result.subjectLabel)}</h1>
+            <div class="pdf-kicker" style="margin-top:2px;">Subject: ${escapePrintHtml(result.subjectLabel)}${activeFilters.length ? ' · ' + escapePrintHtml(activeFilters.join(' | ')) : ''}</div>
+          </div>
+        </div>
+        <div class="pdf-meta">
+          <span class="pdf-badge">${canViewFees ? 'Fees Visible' : 'Hours-Only Redacted'}</span><br />
+          Generated: ${escapePrintHtml(new Date(result.meta.generatedAt).toLocaleDateString('en-US'))}<br />
+          Matching Rows: ${result.totals.rowCount}
+        </div>
+      </header>
+      <div class="pdf-kpis">
+        <div class="pdf-kpi"><div class="pdf-kicker">Matching Records</div><div class="pdf-kpi-val">${result.totals.rowCount}</div></div>
+        <div class="pdf-kpi"><div class="pdf-kicker">Metric Sum</div><div class="pdf-kpi-val">${result.totals.metricSum}</div></div>
+        <div class="pdf-kpi"><div class="pdf-kicker">Metric Average</div><div class="pdf-kpi-val">${result.totals.metricAvg}</div></div>
+      </div>
+      ${chartHtml}
+      ${pivotHtml}
+      ${recordsHtml}
+    `;
+
+    printHtmlDocument({
+      title: `${tenantName} — ${reportTitle || result.subjectLabel}`,
+      filename: `${reportTitle || result.subjectLabel}-${new Date().toISOString().slice(0, 10)}`,
+      orientation: result.columns.length > 6 ? 'landscape' : 'portrait',
+      accentColor: tenantAccent,
+      htmlBody,
+    });
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Print-only header in case user hits Ctrl+P directly */}
+      <div className="print-only" style={{ borderBottom: '3px solid var(--acc)', paddingBottom: 10, marginBottom: 8 }}>
+        <div className="kicker">{tenantName} · Analytics Report</div>
+        <h1 style={{ margin: '2px 0 0', font: '800 20px var(--fh)', color: 'var(--ink-heading)' }}>{reportTitle || result.subjectLabel}</h1>
+        <div className="sub">Subject: {result.subjectLabel} · {result.totals.rowCount} matching rows · {canViewFees ? 'Monetary Fees Visible' : 'Monetary Fees Redacted'}</div>
+      </div>
+
       {/* Security / Redaction & Export Banner */}
-      <Frame className="strong">
+      <Frame className="strong no-print">
         <div className="panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1 }}>
             <input
@@ -248,7 +397,7 @@ export default function ReportsBuilderClient({
             <button type="button" className="btn btn-sm btn-acc" disabled={busy} onClick={() => downloadFile('export_excel', 'xls')}>
               Export Multi-Tab Excel (.xls) ↓
             </button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>
+            <button type="button" className="btn btn-sm btn-primary" onClick={handlePrintReportPdf}>
               Print / Save PDF ⎙
             </button>
           </div>
@@ -259,7 +408,7 @@ export default function ReportsBuilderClient({
       {errorMsg && <div className="frame" style={{ padding: '10px 14px', borderLeft: '4px solid var(--bad)', color: 'var(--bad)', fontSize: 13 }}>{errorMsg}</div>}
 
       {/* One-Click Preset Library + Saved Presets */}
-      <Frame>
+      <Frame className="no-print">
         <div className="panel-head">
           <h2>12 One-Click Executive &amp; Operational Report Presets</h2>
           <span className="sub">Each preset respects role ACL, crew scoping, and fee-visibility redaction</span>
@@ -317,7 +466,7 @@ export default function ReportsBuilderClient({
       </Frame>
 
       {/* Combinatorial Query Builder */}
-      <Frame>
+      <Frame className="no-print">
         <div className="panel-head">
           <h2>Combinatorial Report Builder ({subjectMeta.label})</h2>
           {!canCustomBuilder && (

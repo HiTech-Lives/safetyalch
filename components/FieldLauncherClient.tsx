@@ -27,7 +27,7 @@ export default function FieldLauncherClient({
   const [formCode, setFormCode] = useState(forms[0]?.code ?? 'WHS');
   const [busy, setBusy] = useState(false);
 
-  async function startInspection(targetSiteId: string, targetFormCode: string, visitId?: string) {
+  async function startInspection(targetSiteId: string, targetFormCode: string, visitId?: string, jobId?: string) {
     setBusy(true);
     const res = await fetch('/api/field', {
       method: 'POST',
@@ -37,6 +37,7 @@ export default function FieldLauncherClient({
         siteId: targetSiteId,
         formCode: targetFormCode,
         visitId: visitId || null,
+        jobId: jobId || null,
       }),
     });
     const body = await res.json();
@@ -57,21 +58,31 @@ export default function FieldLauncherClient({
         {inProgress.length === 0 && (
           <div style={{ padding: 18, fontSize: 13, color: 'var(--n6)' }}>No inspections currently in progress. Start one below.</div>
         )}
-        {inProgress.map(i => (
-          <div key={i.id} style={{ padding: '14px 18px', borderTop: '1px solid var(--div2)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            <div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span className="code">{i.id}</span>
-                <Pill kind="in_progress">In Progress</Pill>
-                <span style={{ fontWeight: 600, fontSize: 14 }}>{i.member} · {i.site} ({i.jurisdiction})</span>
+        {inProgress.map(i => {
+          const qc = i.effective_qc_status || (i.submitted_at ? 'approved' : 'draft');
+          return (
+            <div key={i.id} style={{ padding: '14px 18px', borderTop: '1px solid var(--div2)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className="code">{i.id}</span>
+                  {qc === 'sent_back' && <Pill kind="overdue">Sent Back · Fix Needed</Pill>}
+                  {qc === 'in_qc' && <Pill kind="amber">In QC Review</Pill>}
+                  {qc !== 'sent_back' && qc !== 'in_qc' && <Pill kind="in_progress">In Progress</Pill>}
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{i.member} · {i.site} ({i.jurisdiction})</span>
+                </div>
+                <div className="sub">{i.form_code} · {i.form_name} · Started {fmtDate(i.started_at)} by {i.consultant}</div>
+                {qc === 'sent_back' && i.qc_notes && (
+                  <div style={{ marginTop: 6, padding: '6px 10px', background: 'var(--bad1)', borderLeft: '3px solid var(--bad)', fontSize: 12.5, color: 'var(--bad7)' }}>
+                    <strong>QC Feedback:</strong> {String(i.qc_notes)}
+                  </div>
+                )}
               </div>
-              <div className="sub">{i.form_code} · {i.form_name} · Started {fmtDate(i.started_at)} by {i.consultant}</div>
+              <Link href={`/field/${i.id}`} className="btn btn-primary btn-sm">
+                {qc === 'sent_back' ? 'Fix & Resubmit →' : qc === 'in_qc' ? 'View QC Status →' : 'Resume Inspection →'}
+              </Link>
             </div>
-            <Link href={`/field/${i.id}`} className="btn btn-primary btn-sm">
-              Resume Inspection →
-            </Link>
-          </div>
-        ))}
+          );
+        })}
       </Frame>
 
       <div className="detail">
@@ -90,7 +101,7 @@ export default function FieldLauncherClient({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => startInspection(v.site_id, v.form_code, v.id)}
+                onClick={() => startInspection(v.site_id, v.form_code, v.id, v.job_id)}
                 className="btn btn-sm"
               >
                 Start Inspection →

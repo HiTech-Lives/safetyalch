@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/ui';
 import ReportsBuilderClient from '@/components/ReportsBuilderClient';
 import { getSession, can } from '@/lib/session';
-import { canSessionViewFees, listMembers, listFieldStaff } from '@/lib/queries';
+import { canSessionViewFees, getTenant, listMembers, listFieldStaff } from '@/lib/queries';
 import { q } from '@/lib/db';
 import { executeCombinatorialReport } from '@/lib/report-engine';
 
@@ -16,6 +16,7 @@ export default async function ReportsPage() {
   const [
     initialResult,
     { canViewFees },
+    tenant,
     members,
     consultants,
     groups,
@@ -24,6 +25,7 @@ export default async function ReportsPage() {
   ] = await Promise.all([
     executeCombinatorialReport(s, { presetId: 'aging_30_60_90_120' }),
     canSessionViewFees(s),
+    getTenant(s),
     listMembers(s),
     listFieldStaff(s),
     q<any>('SELECT id, code, name FROM tenant_member_groups WHERE tenant_id=? ORDER BY sort_order, code', [s.tenantId]),
@@ -70,6 +72,9 @@ export default async function ReportsPage() {
           canViewFees={canViewFees}
           canCustomBuilder={can.useCustomReportBuilder(s)}
           canShareReports={can.shareReports(s)}
+          tenantName={tenant.name}
+          tenantLogo={tenant.logo_key || '/brand/logo.png'}
+          tenantAccent={tenant.accent}
         />
       </div>
     </>

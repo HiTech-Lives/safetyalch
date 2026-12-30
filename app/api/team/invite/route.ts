@@ -4,9 +4,9 @@ import { requireApiSession, can, apiErrorResponse } from '@/lib/session';
 import { q, one, audit } from '@/lib/db';
 import { seatUsage, getTenant } from '@/lib/queries';
 import { sendMail } from '@/lib/email';
+import { isSeatComplimentary } from '@/lib/acl-catalog';
 
 const ROLES = ['owner', 'admin', 'supervisor', 'consultant', 'underwriting', 'viewer'];
-const COMPLIMENTARY_ROLES = new Set(['admin', 'viewer']);
 
 export async function POST(req: Request) {
   try {
@@ -30,11 +30,10 @@ export async function POST(req: Request) {
     }
 
     const seats = await seatUsage(s);
-    const needsSeat = !COMPLIMENTARY_ROLES.has(role) && seats.free <= 0;
-
     if (role === 'owner' && (seats.by.owner ?? 0) >= 2) {
       return NextResponse.json({ error: 'An account can have at most two Owners.' }, { status: 409 });
     }
+    const needsSeat = !isSeatComplimentary({ role, plan: seats.plan }) && seats.free <= 0;
 
     const tenant = await getTenant(s);
     const appUrl = (process.env.APP_URL || 'https://safetyalchemist.com').replace(/\/$/, '');

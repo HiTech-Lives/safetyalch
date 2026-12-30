@@ -509,12 +509,18 @@ CREATE TABLE inspections (
   id VARCHAR(20) PRIMARY KEY,
   tenant_id VARCHAR(36) NOT NULL,
   visit_id VARCHAR(36) NULL,
+  job_id VARCHAR(36) NULL,
   site_id VARCHAR(36) NOT NULL,
   form_code VARCHAR(16) NOT NULL,
   form_version INT NOT NULL DEFAULT 1,
   consultant_id VARCHAR(36) NOT NULL,
   device_id VARCHAR(80) NULL,
   meta_json JSON NULL,
+  qc_status ENUM('draft','in_qc','sent_back','approved') NOT NULL DEFAULT 'draft',
+  qc_submitted_at DATETIME NULL,
+  qc_reviewed_by VARCHAR(36) NULL,
+  qc_reviewed_at DATETIME NULL,
+  qc_notes TEXT NULL,
   started_at DATETIME NOT NULL,
   submitted_at DATETIME NULL,
   FOREIGN KEY (tenant_id) REFERENCES tenants(id),
@@ -787,7 +793,10 @@ CREATE TABLE work_jobs (
   contact_email VARCHAR(190) NULL,
   fee DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   budgeted_hours DECIMAL(8,2) NULL,
-  status ENUM('received','scheduled','visit_done','client_submitted','in_qc','delivered') NOT NULL DEFAULT 'received',
+  status ENUM('received','scheduled','visit_done','client_submitted','in_qc','sent_back','delivered') NOT NULL DEFAULT 'received',
+  qc_reviewed_by VARCHAR(36) NULL,
+  qc_reviewed_at DATETIME NULL,
+  qc_notes TEXT NULL,
   billed TINYINT(1) NOT NULL DEFAULT 0,
   billed_at DATETIME NULL,
   assigned_to VARCHAR(36) NULL,
@@ -877,7 +886,11 @@ CREATE TABLE quick_reports (
   consultant_verified TINYINT(1) NOT NULL DEFAULT 0,
   verified_by_name VARCHAR(160) NULL,
   verified_at DATETIME NULL,
-  status ENUM('draft','submitted','in_qc','delivered') NOT NULL DEFAULT 'draft',
+  status ENUM('draft','submitted','in_qc','sent_back','delivered') NOT NULL DEFAULT 'draft',
+  qc_submitted_at DATETIME NULL,
+  qc_reviewed_by VARCHAR(36) NULL,
+  qc_reviewed_at DATETIME NULL,
+  qc_notes TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (tenant_id) REFERENCES tenants(id),
   FOREIGN KEY (member_id) REFERENCES members(id),
@@ -1143,3 +1156,25 @@ CREATE TABLE mfa_login_challenges (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_mfa_chal_exp (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TABLE qc_events (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  tenant_id VARCHAR(36) NOT NULL,
+  entity_type ENUM('inspection','quick_report','work_job') NOT NULL,
+  entity_id VARCHAR(36) NOT NULL,
+  job_id VARCHAR(36) NULL,
+  actor_user_id VARCHAR(36) NOT NULL,
+  action ENUM('submitted_for_qc','resubmitted_for_qc','recalled_to_draft','sent_back','approved') NOT NULL,
+  note TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_qc_entity (tenant_id, entity_type, entity_id, created_at),
+  KEY idx_qc_job (tenant_id, job_id, created_at),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (actor_user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- @@
+CREATE TRIGGER qc_events_append_only_u BEFORE UPDATE ON qc_events FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'QC review history is append-only.';
+-- @@
+CREATE TRIGGER qc_events_append_only_d BEFORE DELETE ON qc_events FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'QC review history is append-only.';

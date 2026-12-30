@@ -201,10 +201,18 @@ export default function SignupPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: 12 }}>
                   <label className="field">
                     <span>Subscription Tier</span>
-                    <select className="select" value={plan} onChange={e => setPlan(e.target.value)}>
+                    <select
+                      className="select"
+                      value={plan}
+                      onChange={e => {
+                        const next = e.target.value;
+                        setPlan(next);
+                        if (next === 'enterprise' && seats < 10) setSeats(10);
+                      }}
+                    >
                       <option value="solo">Solo Consultant ($79 / seat)</option>
                       <option value="professional">Multi-Inspector Consultancy ($69 / seat)</option>
-                      <option value="enterprise">Enterprise / Captive (10+ seats)</option>
+                      <option value="enterprise">Enterprise, Captive &amp; SIG (10+ seats · 2 Owner seats FREE)</option>
                     </select>
                   </label>
                   <label className="field">
@@ -213,7 +221,9 @@ export default function SignupPage() {
                   </label>
                 </div>
                 <div className="banner dashed" style={{ fontSize: 12 }}>
-                  Team Admin seats, Read-Only Viewers, and Member Client Portals are $0 and do not consume paid inspector seats.
+                  {plan === 'enterprise'
+                    ? 'Enterprise includes up to 2 Workspace Owner seats FREE ($0) — your Primary Owner seat does not consume Paid Inspector Seats. Team Admins, Read-Only Viewers, and Member Client Portals are also $0.'
+                    : 'Team Admin seats, Read-Only Viewers, and Member Client Portals are $0 and do not consume paid inspector seats. (Enterprise plans also include 2 Owner seats FREE.)'}
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>

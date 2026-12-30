@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader, Frame, Pill } from '@/components/ui';
 import ExportButtons from '@/components/ExportButtons';
+import QcReviewPanel from '@/components/QcReviewPanel';
 import { getSession } from '@/lib/session';
 import { getInspection } from '@/lib/queries';
 import { fmtDate, fmtShort, recState, STATE_LABEL, PRIORITY_DAYS, MATURITY } from '@/lib/format';
@@ -11,13 +12,18 @@ export default async function InspectionDetail({ params }: { params: Promise<{ i
   const s = await getSession();
   const data = await getInspection(s, id);
   if (!data) notFound();
-  const { insp, tallies, findings, maturity } = data;
+  const { insp, tallies, findings, maturity, qcEvents } = data;
   const locked = !insp.submitted_at;
+  const qcStatus = (insp.effective_qc_status || (insp.submitted_at ? 'approved' : 'draft')) as
+    | 'draft'
+    | 'in_qc'
+    | 'sent_back'
+    | 'approved';
   const baseline = insp.scale === 'maturity';
   const total = Number(insp.question_count);
 
-  const cells = locked
-    ? [['Items', total], ['Status', 'In progress']]
+  const cells = locked && qcStatus === 'draft'
+    ? [['Items', total], ['Status', 'Draft']]
     : baseline
       ? [['Items', total], ['Sections', maturity.length], ['N/A', tallies.na ?? 0], ['Due dates', 'None']]
       : insp.scale === 'policy_gap'
@@ -32,7 +38,19 @@ export default async function InspectionDetail({ params }: { params: Promise<{ i
     <>
       <PageHeader title={insp.id + ' · ' + insp.member} subtitle={insp.form_name + ' · ' + insp.site + ' · ' + insp.jurisdiction} />
       <div className="content">
-        <Link href="/inspections" style={{ fontSize: 12.5 }}>← All inspections</Link>
+        <Link href="/inspections" className="no-print" style={{ fontSize: 12.5 }}>← All inspections</Link>
+        <QcReviewPanel
+          entityType="inspection"
+          entityId={insp.id}
+          qcStatus={qcStatus}
+          qcNotes={insp.qc_notes}
+          qcReviewerName={insp.qc_reviewer_name}
+          qcReviewedAt={insp.qc_reviewed_at}
+          canApproveQc={s.permissions.has('team:qc.approve')}
+          canExecute={s.permissions.has('team:inspections.execute')}
+          editHref={!insp.submitted_at && qcStatus !== 'in_qc' ? `/field/${insp.id}` : undefined}
+          events={qcEvents}
+        />
         <div className="detail">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
             <div className="stats">
@@ -43,10 +61,10 @@ export default async function InspectionDetail({ params }: { params: Promise<{ i
                 </div>
               ))}
             </div>
-            {locked && (
-              <div className="banner dashed" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                <span>In progress on {insp.consultant}&apos;s device. An inspection is locked to one device until it is submitted; results appear here after sync.</span>
-                <Link href={`/field/${insp.id}`} className="btn btn-primary btn-sm">Resume &amp; Submit in Field App →</Link>
+            {locked && qcStatus === 'draft' && (
+              <div className="banner dashed no-print" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <span>Draft in progress by {insp.consultant}. Complete field ratings and submit for QC review when ready.</span>
+                <Link href={`/field/${insp.id}`} className="btn btn-primary btn-sm">Resume &amp; Submit for QC →</Link>
               </div>
             )}
             {!locked && baseline && (
@@ -98,10 +116,19 @@ export default async function InspectionDetail({ params }: { params: Promise<{ i
               {[
                 ['Inspection', insp.id], ['Date', fmtDate(insp.started_at)], ['Consultant', insp.consultant], ['Member contact', insp.contact],
                 ['Site', insp.site + ' · ' + insp.jurisdiction], ['Form', insp.form_code + ' · ' + insp.form_name + ' v' + insp.form_version],
-                ['Status', locked ? 'In progress' : 'Submitted · immutable until ' + (Number(insp.started_at.slice(0, 4)) + 7)],
+                [
+                  'QC Status',
+                  qcStatus === 'approved'
+                    ? 'Approved · immutable until ' + (Number(insp.started_at.slice(0, 4)) + 7)
+                    : qcStatus === 'in_qc'
+                    ? 'In QC Review'
+                    : qcStatus === 'sent_back'
+                    ? 'Sent Back — Fix Requested'
+                    : 'Draft (In progress)',
+                ],
               ].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             </dl>
-            {!locked && <ExportButtons id={insp.id} baseline={baseline} />}
+            <ExportButtons id={insp.id} baseline={baseline} />
           </Frame>
         </div>
       </div>

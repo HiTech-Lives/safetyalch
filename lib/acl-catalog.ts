@@ -199,3 +199,24 @@ export function evaluateTeamPermissions(
   return granted;
 }
 
+// ============================================================================
+// PLAN & SEAT POLICY HELPERS (Browser-safe)
+// ============================================================================
+
+export const ENTERPRISE_FREE_OWNER_SEATS = 2;
+
+export function isEnterprisePlan(plan?: string | null): boolean {
+  return String(plan || '').trim().toLowerCase() === 'enterprise';
+}
+
+export function isSeatComplimentary(opts: {
+  role: string;
+  plan?: string | null;
+  isComplimentarySeat?: boolean | number | null;
+}): boolean {
+  if (Boolean(opts.isComplimentarySeat)) return true;
+  if (opts.role === 'admin' || opts.role === 'viewer') return true;
+  if (opts.role === 'owner' && isEnterprisePlan(opts.plan)) return true;
+  return false;
+}
+

@@ -2,15 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Role } from '@/lib/session';
-
-const ROLE_LABELS: Record<string, string> = {
-  consultant: 'Consultant (Licensed Seat)',
-  supervisor: 'Supervisor (Licensed Seat)',
-  underwriting: 'Underwriting / Captive Analyst (Licensed Seat)',
-  viewer: 'Read-Only Viewer ($0 Complimentary)',
-  admin: 'Team Admin ($0 Complimentary)',
-  owner: 'Workspace Owner (Licensed Seat · Max 2)',
-};
+import { isEnterprisePlan, isSeatComplimentary } from '@/lib/acl-catalog';
 
 export default function InviteForm({
   role,
@@ -18,18 +10,32 @@ export default function InviteForm({
   canSpendMoney,
   free,
   ownerSlots,
+  plan,
 }: {
   role: Role;
   canInviteAdmin: boolean;
   canSpendMoney: boolean;
   free: number;
   ownerSlots: number;
+  plan?: string;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [invRole, setInvRole] = useState('consultant');
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+
+  const enterprise = isEnterprisePlan(plan);
+  const roleLabels: Record<string, string> = {
+    consultant: 'Consultant (Licensed Seat)',
+    supervisor: 'Supervisor (Licensed Seat)',
+    underwriting: 'Underwriting / Captive Analyst (Licensed Seat)',
+    viewer: 'Read-Only Viewer ($0 Complimentary)',
+    admin: 'Team Admin ($0 Complimentary)',
+    owner: enterprise
+      ? 'Workspace Owner ($0 Enterprise Free · Max 2)'
+      : 'Workspace Owner (Licensed Seat · Max 2)',
+  };
 
   const roles = [
     'consultant',
@@ -40,16 +46,19 @@ export default function InviteForm({
     ...(role === 'owner' && ownerSlots > 0 ? ['owner'] : []),
   ];
 
-  const isComplimentary = invRole === 'admin' || invRole === 'viewer';
+  const isComplimentary = isSeatComplimentary({ role: invRole, plan });
   const needsSeat = !isComplimentary && free <= 0;
   const label = needsSeat ? (canSpendMoney ? 'Buy a seat & invite' : 'Request seat from Owners') : 'Send invite';
-  const hint = isComplimentary
-    ? `${invRole === 'admin' ? 'Team Admins' : 'Read-Only Viewers'} are complimentary ($0) and do not consume a licensed field seat.`
-    : needsSeat
-    ? canSpendMoney
-      ? 'Adds 1 licensed seat to your workspace subscription.'
-      : 'No free licensed seat available. Sends an audited approval request to Workspace Owners.'
-    : `${free} licensed seat${free === 1 ? '' : 's'} available.`;
+  const hint =
+    invRole === 'owner' && enterprise
+      ? 'Up to 2 Workspace Owner seats are included FREE ($0) with Enterprise and do not consume a licensed field seat.'
+      : isComplimentary
+      ? `${invRole === 'admin' ? 'Team Admins' : 'Read-Only Viewers'} are complimentary ($0) and do not consume a licensed field seat.`
+      : needsSeat
+      ? canSpendMoney
+        ? 'Adds 1 licensed seat to your workspace subscription.'
+        : 'No free licensed seat available. Sends an audited approval request to Workspace Owners.'
+      : `${free} licensed seat${free === 1 ? '' : 's'} available.`;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -90,10 +99,10 @@ export default function InviteForm({
         placeholder="name@company.com"
         style={{ flex: '1 1 220px' }}
       />
-      <select className="select" value={invRole} onChange={e => setInvRole(e.target.value)} style={{ minWidth: 240 }}>
+      <select className="select" value={invRole} onChange={e => setInvRole(e.target.value)} style={{ minWidth: 260 }}>
         {roles.map(r => (
           <option key={r} value={r}>
-            {ROLE_LABELS[r] || r}
+            {roleLabels[r] || r}
           </option>
         ))}
       </select>

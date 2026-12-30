@@ -14,6 +14,8 @@ export default function FieldRunner({
   standaloneRecs,
   priorSiteRecs,
   bookRecommendations,
+  canApproveQc = false,
+  qcEvents = [],
 }: {
   insp: any;
   sections: any[];
@@ -23,10 +25,16 @@ export default function FieldRunner({
   standaloneRecs: any[];
   priorSiteRecs: any[];
   bookRecommendations: any[];
+  canApproveQc?: boolean;
+  qcEvents?: any[];
 }) {
   const router = useRouter();
   const scale = insp.scale || 'safe_unsafe_na';
-  const locked = !!insp.submitted_at;
+  const effectiveQc: 'draft' | 'in_qc' | 'sent_back' | 'approved' = insp.submitted_at
+    ? 'approved'
+    : (insp.effective_qc_status || insp.qc_status || 'draft');
+  const locked = Boolean(insp.submitted_at) || effectiveQc === 'in_qc';
+  const [resolutionNote, setResolutionNote] = useState('');
 
   const [secNo, setSecNo] = useState<number>(sections[0]?.section_no ?? 1);
   const [answers, setAnswers] = useState<Record<string, any>>(initialAnswers);
@@ -296,37 +304,106 @@ export default function FieldRunner({
     }
   }
 
-  async function submitInspection(waiveRcaRule = false) {
-    if (locked) return;
+  async function submitInspection(waiveRcaRule = false, mode: 'submit_for_qc' | 'qc_approve' = 'submit_for_qc') {
+    if (insp.submitted_at) return;
+    if (mode === 'submit_for_qc' && locked) return;
     setBusy(true);
     const res = await fetch('/api/field', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        action: 'submit',
+        action: mode,
         inspectionId: insp.id,
         employeesOnSite: employeesOnSite !== '' ? Number(employeesOnSite) : undefined,
         waiveRcaRule,
+        note: resolutionNote.trim() || undefined,
       }),
     });
     const body = await res.json();
     setBusy(false);
     if (res.ok) {
       setRcaOverridePrompt(null);
+      setResolutionNote('');
       notify(body.message);
-      router.push(`/inspections/${insp.id}/report`);
+      if (mode === 'qc_approve') {
+        router.push(`/inspections/${insp.id}/report`);
+      } else {
+        router.push(`/inspections/${insp.id}`);
+      }
       router.refresh();
     } else if (body.requiresRcaOverride) {
       setRcaOverridePrompt(body.error);
     } else {
-      notify(body.error || 'Could not submit assessment');
+      notify(body.error || 'Could not update QC status');
     }
+  }
+
+  async function recallFromQc() {
+    setBusy(true);
+    const res = await fetch('/api/field', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'recall_from_qc', inspectionId: insp.id }),
+    });
+    const body = await res.json();
+    setBusy(false);
+    notify(res.ok ? body.message : body.error || 'Could not recall from QC');
+    if (res.ok) router.refresh();
   }
 
   const totalFindingsCount = Object.keys(recs).length + standaloneRecs.length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* QC Status Banners (Sent Back / In QC) */}
+      {effectiveQc === 'sent_back' && (
+        <div
+          className="frame"
+          style={{
+            padding: '14px 18px',
+            borderLeft: '4px solid var(--bad)',
+            background: 'var(--bad1)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <span className="kicker" style={{ color: 'var(--bad)' }}>
+              Sent Back from QC · Revisions Required{insp.qc_reviewer_name ? ` · Reviewer: ${insp.qc_reviewer_name}` : ''}
+            </span>
+            <Pill kind="overdue">Fix &amp; Resubmit to QC</Pill>
+          </div>
+          {insp.qc_notes && (
+            <div style={{ padding: '10px 12px', background: '#fff', border: '1px solid var(--bad)', fontSize: 13.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+              {insp.qc_notes}
+            </div>
+          )}
+          <div className="sub">Update the flagged answers, findings, or photos below, add an optional resolution note, and click &ldquo;Resubmit for QC Review&rdquo;.</div>
+        </div>
+      )}
+
+      {effectiveQc === 'in_qc' && !insp.submitted_at && (
+        <div className="frame warn" style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <div className="kicker" style={{ color: 'var(--warn7)' }}>Locked for QC Review</div>
+            <div style={{ fontSize: 13 }}>
+              This inspection is currently awaiting QC review. It will remain editable again if recalled to draft or sent back by QC.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {canApproveQc && (
+              <Link href={`/inspections/${insp.id}`} className="btn btn-primary btn-sm">
+                Open QC Review →
+              </Link>
+            )}
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={recallFromQc}>
+              Recall to Draft
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Arrival Prep Banner */}
       {priorSiteRecs.length > 0 && (
         <div className="frame warn" style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -414,8 +491,8 @@ export default function FieldRunner({
         <div className="banner warn" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <span>{rcaOverridePrompt}</span>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => submitInspection(true)}>
-              Confirm Supervisor Override &amp; Submit
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => submitInspection(true, 'submit_for_qc')}>
+              Confirm Override &amp; Submit for QC
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setRcaOverridePrompt(null)}>
               Continue Rating Items
@@ -459,11 +536,31 @@ export default function FieldRunner({
             Console View
           </Link>
           {!locked ? (
-            <button className="btn btn-primary" disabled={busy} onClick={() => submitInspection(false)}>
-              {busy ? 'Submitting…' : 'Submit & Lock (7-Yr Immutable) →'}
-            </button>
+            <>
+              <input
+                className="input"
+                value={resolutionNote}
+                onChange={e => setResolutionNote(e.target.value)}
+                placeholder={effectiveQc === 'sent_back' ? 'Note on fixes made for QC…' : 'Optional note for QC…'}
+                style={{ width: 210, height: 34, fontSize: 12.5 }}
+              />
+              <button className="btn btn-primary" disabled={busy} onClick={() => submitInspection(false, 'submit_for_qc')}>
+                {busy
+                  ? 'Submitting…'
+                  : effectiveQc === 'sent_back'
+                  ? 'Resubmit for QC Review →'
+                  : 'Submit for QC Review →'}
+              </button>
+              {canApproveQc && (
+                <button className="btn btn-sm" disabled={busy} onClick={() => submitInspection(false, 'qc_approve')}>
+                  Approve QC &amp; Lock (7-Yr)
+                </button>
+              )}
+            </>
+          ) : effectiveQc === 'in_qc' ? (
+            <Pill kind="amber">In QC Review</Pill>
           ) : (
-            <Pill kind="verified">Submitted &amp; Locked</Pill>
+            <Pill kind="verified">QC Approved &amp; Locked</Pill>
           )}
         </div>
       </Frame>

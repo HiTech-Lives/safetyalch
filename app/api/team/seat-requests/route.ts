@@ -4,10 +4,10 @@ import { requireApiSession, can, apiErrorResponse } from '@/lib/session';
 import { q, one, audit, nowSql } from '@/lib/db';
 import { seatUsage, getTenant } from '@/lib/queries';
 import { TEAM_PERMISSION_LABELS, assertUserInTenant } from '@/lib/acl';
+import { isSeatComplimentary } from '@/lib/acl-catalog';
 import { sendMail } from '@/lib/email';
 
 const VALID_ROLES = ['owner', 'admin', 'supervisor', 'consultant', 'underwriting', 'viewer'];
-const COMPLIMENTARY_ROLES = new Set(['admin', 'viewer']);
 const VALID_TEAM_PERMS = new Set<string>(TEAM_PERMISSION_LABELS.map(p => p.key));
 
 export async function POST(req: Request) {
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
       }
 
       const seats = await seatUsage(s);
-      if (!COMPLIMENTARY_ROLES.has(sr.invite_role) && seats.free <= 0) {
+      if (!isSeatComplimentary({ role: sr.invite_role, plan: seats.plan }) && seats.free <= 0) {
         await q('UPDATE tenants SET seats_purchased = seats_purchased + 1 WHERE id=?', [s.tenantId]);
         await audit(
           s.tenantId,
@@ -148,8 +148,12 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'An account can have at most two Owners.' }, { status: 409 });
       }
 
-      const wasPaid = !COMPLIMENTARY_ROLES.has(u.role) && !u.is_complimentary_seat && u.status !== 'suspended';
-      const willBePaid = !COMPLIMENTARY_ROLES.has(nextRole) && !u.is_complimentary_seat && nextStatus !== 'suspended';
+      const wasPaid =
+        !isSeatComplimentary({ role: u.role, plan: seats.plan, isComplimentarySeat: u.is_complimentary_seat }) &&
+        u.status !== 'suspended';
+      const willBePaid =
+        !isSeatComplimentary({ role: nextRole, plan: seats.plan, isComplimentarySeat: u.is_complimentary_seat }) &&
+        nextStatus !== 'suspended';
       if (!wasPaid && willBePaid && seats.free <= 0) {
         if (!can.spendMoney(s)) {
           return NextResponse.json({ error: 'No free paid seat available. Ask an Owner to add a seat first.' }, { status: 409 });

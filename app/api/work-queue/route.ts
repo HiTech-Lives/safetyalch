@@ -1,18 +1,32 @@
 import { NextResponse } from 'next/server';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { requireApiSession, apiErrorResponse } from '@/lib/session';
-import { exec, one, audit, nowSql } from '@/lib/db';
-import { genId } from '@/lib/security';
+import { exec, one, q, audit, nowSql } from '@/lib/db';
+import { genId, generateOpaqueToken, sha256Hex } from '@/lib/security';
+import { getTenant } from '@/lib/queries';
+import { sendMail } from '@/lib/email';
 import {
   assertMemberInTenant,
   assertSiteInTenant,
   assertUserInTenant,
   assertEngagementInTenant,
 } from '@/lib/acl';
+import { ensureQcSchema, recordQcEvent, listQcEvents, deliverWorkJob } from '@/lib/qc';
+
+const VALID_JOB_STATUSES = new Set([
+  'received',
+  'scheduled',
+  'visit_done',
+  'client_submitted',
+  'in_qc',
+  'sent_back',
+  'delivered',
+]);
 
 export async function POST(req: Request) {
   try {
     const s = await requireApiSession(req);
+    await ensureQcSchema();
     const body = await req.json();
     const action = body.action;
 
@@ -162,26 +176,181 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, id, visitId });
     }
 
+    if (action === 'get_qc_events') {
+      const jobId = String(body.id || '');
+      const job = await one<any>('SELECT id, inspection_id, quick_report_id FROM work_jobs WHERE id=? AND tenant_id=?', [
+        jobId,
+        s.tenantId,
+      ]);
+      if (!job) return NextResponse.json({ error: 'Job not found.' }, { status: 404 });
+      const events = await listQcEvents(s.tenantId, {
+        jobId: job.id,
+        linkedInspectionId: job.inspection_id || null,
+        linkedQuickReportId: job.quick_report_id || null,
+      });
+      return NextResponse.json({ ok: true, events });
+    }
+
     if (action === 'update_status') {
       const jobId = String(body.id);
       const nextStatus = String(body.status);
-      if (nextStatus === 'delivered' && !s.permissions.has('team:qc.approve')) {
-        return NextResponse.json({ error: 'Missing team:qc.approve permission to release delivered reports.' }, { status: 403 });
+      const note = body.note ? String(body.note).trim().slice(0, 2000) : null;
+
+      if (!VALID_JOB_STATUSES.has(nextStatus)) {
+        return NextResponse.json({ error: `Invalid status "${nextStatus}".` }, { status: 400 });
+      }
+      if ((nextStatus === 'delivered' || nextStatus === 'sent_back') && !s.permissions.has('team:qc.approve')) {
+        return NextResponse.json({ error: 'Missing team:qc.approve permission for QC review actions.' }, { status: 403 });
       }
       if (!s.permissions.has('team:inspections.execute') && !s.permissions.has('team:qc.approve')) {
         return NextResponse.json({ error: 'Permission denied.' }, { status: 403 });
       }
+      if (nextStatus === 'sent_back' && !note) {
+        return NextResponse.json({ error: 'Please include feedback notes explaining what needs to be fixed.' }, { status: 400 });
+      }
 
-      await exec('UPDATE work_jobs SET status=? WHERE id=? AND tenant_id=?', [nextStatus, jobId, s.tenantId]);
-      if (nextStatus === 'delivered') {
-        const job = await one<any>('SELECT engagement_id FROM work_jobs WHERE id=? AND tenant_id=?', [jobId, s.tenantId]);
-        if (job?.engagement_id) {
+      const job = await one<any>('SELECT * FROM work_jobs WHERE id=? AND tenant_id=?', [jobId, s.tenantId]);
+      if (!job) return NextResponse.json({ error: 'Job not found.' }, { status: 404 });
+
+      const now = nowSql();
+      if (nextStatus === 'in_qc') {
+        const wasSentBack = job.status === 'sent_back';
+        await exec("UPDATE work_jobs SET status='in_qc' WHERE id=? AND tenant_id=?", [jobId, s.tenantId]);
+        if (job.quick_report_id) {
+          await exec("UPDATE quick_reports SET status='in_qc', qc_submitted_at=? WHERE id=? AND tenant_id=? AND status<>'delivered'", [
+            now,
+            job.quick_report_id,
+            s.tenantId,
+          ]);
+        }
+        if (job.inspection_id) {
+          await exec("UPDATE inspections SET qc_status='in_qc', qc_submitted_at=? WHERE id=? AND tenant_id=? AND submitted_at IS NULL", [
+            now,
+            job.inspection_id,
+            s.tenantId,
+          ]);
+        }
+        await recordQcEvent({
+          tenantId: s.tenantId,
+          entityType: 'work_job',
+          entityId: jobId,
+          jobId,
+          actorUserId: s.user.id,
+          action: wasSentBack ? 'resubmitted_for_qc' : 'submitted_for_qc',
+          note,
+        });
+      } else if (nextStatus === 'sent_back') {
+        await exec(
+          "UPDATE work_jobs SET status='sent_back', qc_reviewed_by=?, qc_reviewed_at=?, qc_notes=? WHERE id=? AND tenant_id=?",
+          [s.user.id, now, note, jobId, s.tenantId]
+        );
+        if (job.quick_report_id) {
           await exec(
-            'UPDATE engagements SET deliverables_done = LEAST(deliverables_total, deliverables_done + 1), last_activity_at = ? WHERE id=? AND tenant_id=?',
-            [nowSql(), job.engagement_id, s.tenantId]
+            "UPDATE quick_reports SET status='sent_back', qc_reviewed_by=?, qc_reviewed_at=?, qc_notes=? WHERE id=? AND tenant_id=? AND status<>'delivered'",
+            [s.user.id, now, note, job.quick_report_id, s.tenantId]
           );
         }
+        if (job.inspection_id) {
+          await exec(
+            "UPDATE inspections SET qc_status='sent_back', qc_reviewed_by=?, qc_reviewed_at=?, qc_notes=? WHERE id=? AND tenant_id=? AND submitted_at IS NULL",
+            [s.user.id, now, note, job.inspection_id, s.tenantId]
+          );
+        }
+        await recordQcEvent({
+          tenantId: s.tenantId,
+          entityType: 'work_job',
+          entityId: jobId,
+          jobId,
+          actorUserId: s.user.id,
+          action: 'sent_back',
+          note,
+        });
+        if (job.assigned_to) {
+          const consultant = await one<{ name: string; email: string }>(
+            'SELECT name, email FROM users WHERE id=? AND tenant_id=?',
+            [job.assigned_to, s.tenantId]
+          );
+          if (consultant?.email) {
+            const tenant = await getTenant(s);
+            const verifiedFrom =
+              tenant.brand_scopes?.email && tenant.email_sender_verified && tenant.email_sender ? tenant.email_sender : undefined;
+            const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+            const fixPath = job.quick_report_id
+              ? `/field/quick-report?edit=${job.quick_report_id}`
+              : job.inspection_id
+              ? `/field/${job.inspection_id}`
+              : '/work-queue';
+            await sendMail({
+              to: consultant.email,
+              fromName: tenant.brand_scopes?.email ? tenant.name : 'The Safety Alchemist',
+              fromAddress: verifiedFrom,
+              subject: `[Revisions Requested by QC] ${job.title} (${job.id})`,
+              text: `${s.user.name} sent job ${job.id} ("${job.title}") back from QC for revisions.\n\nQC Feedback:\n${note}\n\nOpen to fix and resubmit:\n${appUrl}${fixPath}`,
+            });
+          }
+        }
+      } else if (nextStatus === 'delivered') {
+        await deliverWorkJob(s.tenantId, jobId, s.user.id, note);
+        if (job.quick_report_id) {
+          await exec(
+            "UPDATE quick_reports SET status='delivered', qc_reviewed_by=?, qc_reviewed_at=?, qc_notes=COALESCE(?, qc_notes) WHERE id=? AND tenant_id=? AND status<>'delivered'",
+            [s.user.id, now, note, job.quick_report_id, s.tenantId]
+          );
+        }
+        if (job.inspection_id) {
+          const pendingInsp = await one<any>(
+            `SELECT i.id, i.submitted_at, st.name AS site_name, m.name AS member_name,
+                    c.id AS contact_id, c.name AS contact_name, c.email AS contact_email
+               FROM inspections i
+               JOIN sites st ON st.id = i.site_id
+               JOIN members m ON m.id = st.member_id
+               LEFT JOIN member_contacts c ON c.member_id = m.id AND c.is_primary = 1
+              WHERE i.id=? AND i.tenant_id=?`,
+            [job.inspection_id, s.tenantId]
+          );
+          if (pendingInsp && !pendingInsp.submitted_at) {
+            await exec(
+              "UPDATE inspections SET qc_status='approved', qc_reviewed_by=?, qc_reviewed_at=?, qc_notes=COALESCE(?, qc_notes), submitted_at=? WHERE id=? AND tenant_id=? AND submitted_at IS NULL",
+              [s.user.id, now, note, now, job.inspection_id, s.tenantId]
+            );
+            if (pendingInsp.contact_id && pendingInsp.contact_email) {
+              const rawToken = generateOpaqueToken();
+              const tokenHash = sha256Hex(rawToken);
+              const expStr = nowSql(90 * 86400 * 1000);
+              await q('INSERT INTO magic_links (id, contact_id, inspection_id, token_hash, expires_at) VALUES (?,?,?,?,?)', [
+                randomUUID(),
+                pendingInsp.contact_id,
+                job.inspection_id,
+                tokenHash,
+                expStr,
+              ]);
+              const tenant = await getTenant(s);
+              const verifiedFrom =
+                tenant.brand_scopes?.email && tenant.email_sender_verified && tenant.email_sender ? tenant.email_sender : undefined;
+              const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+              await sendMail({
+                to: pendingInsp.contact_email,
+                fromName: tenant.brand_scopes?.email ? tenant.name : 'The Safety Alchemist',
+                fromAddress: verifiedFrom,
+                subject: `Inspection Report Ready: ${pendingInsp.member_name} · ${pendingInsp.site_name} (${job.inspection_id})`,
+                text: `Hello ${pendingInsp.contact_name},\n\nYour safety assessment report (${job.inspection_id}) for ${pendingInsp.site_name} has passed QC and been finalized.\n\nView your report and respond to recommendations here:\n${appUrl}/portal/${rawToken}`,
+              });
+            }
+          }
+        }
+        await recordQcEvent({
+          tenantId: s.tenantId,
+          entityType: 'work_job',
+          entityId: jobId,
+          jobId,
+          actorUserId: s.user.id,
+          action: 'approved',
+          note: note || 'Approved & delivered from Work Queue.',
+        });
+      } else {
+        await exec('UPDATE work_jobs SET status=? WHERE id=? AND tenant_id=?', [nextStatus, jobId, s.tenantId]);
       }
+
       return NextResponse.json({ ok: true });
     }
 

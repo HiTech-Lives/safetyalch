@@ -5,22 +5,25 @@ import { getSession } from '@/lib/session';
 import { getTenant, listBookRecommendations, canActOn } from '@/lib/queries';
 import { q, one } from '@/lib/db';
 import { guardAccent } from '@/lib/color';
+import { ensureQcSchema, effectiveInspectionQcStatus, listQcEvents } from '@/lib/qc';
 
 export const dynamic = 'force-dynamic';
 
 export default async function FieldInspectionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const s = await getSession();
+  await ensureQcSchema();
   const [tenant, insp, bookRecs] = await Promise.all([
     getTenant(s),
     one<any>(
-      `SELECT i.*, f.name AS form_name, f.scale, f.category, u.name AS consultant,
+      `SELECT i.*, f.name AS form_name, f.scale, f.category, u.name AS consultant, qcr.name AS qc_reviewer_name,
               m.name AS member, m.group_id, m.broker_name, m.broker_firm, m.broker_email,
               m.description_of_operations AS member_operations,
               st.name AS site, st.jurisdiction, st.employee_count AS site_employees
          FROM inspections i
          JOIN forms f ON f.code = i.form_code
          JOIN users u ON u.id = i.consultant_id
+         LEFT JOIN users qcr ON qcr.id = i.qc_reviewed_by
          JOIN sites st ON st.id = i.site_id
          JOIN members m ON m.id = st.member_id
         WHERE i.id = ? AND i.tenant_id = ?`,
@@ -30,6 +33,7 @@ export default async function FieldInspectionPage({ params }: { params: Promise<
   ]);
   if (!insp || !(await canActOn(s, insp.consultant_id))) notFound();
   if (s.groupScopes.length && (!insp.group_id || !s.groupScopes.includes(insp.group_id))) notFound();
+  insp.effective_qc_status = effectiveInspectionQcStatus(insp);
 
   let parsedMeta: Record<string, any> = {};
   if (typeof insp.meta_json === 'string' && insp.meta_json.trim()) {
@@ -43,7 +47,7 @@ export default async function FieldInspectionPage({ params }: { params: Promise<
   }
   insp.meta = parsedMeta;
 
-  const [sections, questions, ansRows, recRows, priorSiteRecs] = await Promise.all([
+  const [sections, questions, ansRows, recRows, priorSiteRecs, qcEvents] = await Promise.all([
     q<any>('SELECT section_no, name, max_points FROM form_sections WHERE form_code=? ORDER BY section_no', [insp.form_code]),
     q<any>('SELECT * FROM questions WHERE form_code=? ORDER BY sort_order', [insp.form_code]),
     q<any>('SELECT * FROM answers WHERE inspection_id=?', [id]),
@@ -56,6 +60,7 @@ export default async function FieldInspectionPage({ params }: { params: Promise<
         ORDER BY r.due_on LIMIT 5`,
       [insp.site_id, id]
     ),
+    listQcEvents(s.tenantId, { entityType: 'inspection', entityId: id, jobId: insp.job_id || null }),
   ]);
 
   const initialAnswers: Record<string, any> = {};
@@ -111,6 +116,8 @@ export default async function FieldInspectionPage({ params }: { params: Promise<
           standaloneRecs={standaloneRecs}
           priorSiteRecs={priorSiteRecs}
           bookRecommendations={bookRecs}
+          canApproveQc={s.permissions.has('team:qc.approve')}
+          qcEvents={qcEvents}
         />
       </main>
     </div>
